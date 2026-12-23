@@ -1,0 +1,298 @@
+import { ReactNode, useEffect, useState } from "react";
+import { useNavigate, Link, useLocation } from "react-router-dom";
+import apiClient, {
+  AUTH_CHANGE_EVENT,
+  AuthUser,
+  clearAuthSession,
+  getAuthToken,
+  getStoredUser,
+} from "@/api/axiosConfig";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  LayoutDashboard,
+  Apple,
+  Dumbbell,
+  BarChart3,
+  User,
+  LogOut,
+  Brain,
+  Watch,
+  Droplets,
+  Moon,
+  Calculator,
+  BookOpen,
+  FileText,
+  Camera,
+  Bell,
+  Menu,
+  X,
+  Sun,
+  MoonStar,
+  Users,
+} from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+import { useTheme } from "@/components/ThemeProvider";
+import physiqoLogoLight from "@/assets/physiqo-logo-light.svg";
+import physiqoLogoDark from "@/assets/physiqo-logo-dark.svg";
+
+interface DashboardLayoutProps {
+  children: ReactNode;
+}
+
+const DashboardLayout = ({ children }: DashboardLayoutProps) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { toast } = useToast();
+  const { theme, setTheme } = useTheme();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [token, setToken] = useState<string | null>(() => getAuthToken());
+  const [user, setUser] = useState<AuthUser | null>(() => getStoredUser());
+  const [profile, setProfile] = useState<{
+    first_name: string | null;
+    last_name: string | null;
+    avatar_url?: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    const syncAuth = () => {
+      const currentToken = getAuthToken();
+      setToken(currentToken);
+      setUser(getStoredUser());
+      if (!currentToken) {
+        navigate("/auth", { replace: true });
+      }
+    };
+
+    syncAuth();
+    window.addEventListener(AUTH_CHANGE_EVENT, syncAuth);
+    return () => window.removeEventListener(AUTH_CHANGE_EVENT, syncAuth);
+  }, [navigate]);
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+
+    apiClient
+      .get("/profile")
+      .then(({ data }) => {
+        if (!active || !data) return;
+        const p = data.data || data;
+        setProfile({
+          first_name: p.firstName ?? p.first_name ?? user?.firstName ?? null,
+          last_name: p.lastName ?? p.last_name ?? user?.lastName ?? null,
+          avatar_url: p.profileImageUrl ?? p.profile_image_url ?? p.avatarUrl ?? p.avatar_url ?? user?.avatarUrl ?? null,
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        if (user) {
+          setProfile({
+            first_name: user.firstName ?? null,
+            last_name: user.lastName ?? null,
+            avatar_url: user.avatarUrl ?? null,
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const handleSignOut = () => {
+    clearAuthSession();
+    toast({
+      title: "Signed out",
+      description: "You've been successfully signed out.",
+    });
+    navigate("/", { replace: true });
+  };
+
+  const getInitials = () => {
+    const first = profile?.first_name ?? user?.firstName;
+    const last = profile?.last_name ?? user?.lastName;
+    if (first || last) {
+      return `${first?.[0] || ""}${last?.[0] || ""}`.toUpperCase();
+    }
+    return user?.email?.[0]?.toUpperCase() || "U";
+  };
+
+  const navItems = [
+    { to: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
+    { to: "/meals", icon: Apple, label: "Meals" },
+    { to: "/workouts", icon: Dumbbell, label: "Workouts" },
+    { to: "/water", icon: Droplets, label: "Water" },
+    { to: "/sleep", icon: Moon, label: "Sleep" },
+    { to: "/macros", icon: Calculator, label: "Macros" },
+    { to: "/exercises", icon: BookOpen, label: "Exercises" },
+    { to: "/templates", icon: FileText, label: "Templates" },
+    { to: "/photos", icon: Camera, label: "Photos" },
+    { to: "/social", icon: Users, label: "Community" },
+    { to: "/analytics", icon: BarChart3, label: "Analytics" },
+    { to: "/ai-recommendations", icon: Brain, label: "AI Plans" },
+    { to: "/wearables", icon: Watch, label: "Wearables" },
+    { to: "/reminders", icon: Bell, label: "Reminders" },
+  ];
+
+  if (!token) {
+    return null;
+  }
+
+  const displayName =
+    (profile?.first_name || user?.firstName) && (profile?.last_name || user?.lastName)
+      ? `${profile?.first_name || user?.firstName} ${profile?.last_name || user?.lastName}`
+      : profile?.first_name || user?.firstName || "User";
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Top Navigation */}
+      <nav className="border-b border-border/50 bg-card/80 backdrop-blur-md sticky top-0 z-50">
+        <div className="container mx-auto px-4">
+          <div className="flex items-center justify-between h-16">
+            <div className="flex items-center gap-4">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="lg:hidden"
+                onClick={() => setSidebarOpen(!sidebarOpen)}
+              >
+                {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </Button>
+              <Link to="/dashboard" className="flex items-center gap-2 font-bold text-xl">
+                <img
+                  src={theme === "dark" ? physiqoLogoDark : physiqoLogoLight}
+                  alt="PHYSIQO"
+                  className="h-8 w-8 object-contain"
+                />
+                <span className="text-foreground">PHYSIQO</span>
+              </Link>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {/* Theme Toggle */}
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                className="text-foreground hover:text-foreground/80"
+              >
+                {theme === "dark" ? <Sun className="h-5 w-5" /> : <MoonStar className="h-5 w-5" />}
+              </Button>
+
+              {/* Profile Dropdown */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" className="relative h-9 w-9 rounded-full">
+                    <Avatar className="h-9 w-9 border-2 border-primary/20">
+                      <AvatarImage src={profile?.avatar_url || user?.avatarUrl || undefined} alt="Profile" />
+                      <AvatarFallback className="bg-gradient-hero text-primary-foreground font-semibold">
+                        {getInitials()}
+                      </AvatarFallback>
+                    </Avatar>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-56" align="end" forceMount>
+                  <DropdownMenuLabel className="font-normal">
+                    <div className="flex flex-col space-y-1">
+                      <p className="text-sm font-medium leading-none">{displayName}</p>
+                      <p className="text-xs leading-none text-muted-foreground">{user?.email || ""}</p>
+                    </div>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link to="/profile" className="cursor-pointer">
+                      <User className="mr-2 h-4 w-4" />
+                      Profile
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                    className="cursor-pointer"
+                  >
+                    {theme === "dark" ? (
+                      <>
+                        <Sun className="mr-2 h-4 w-4" />
+                        Light Mode
+                      </>
+                    ) : (
+                      <>
+                        <MoonStar className="mr-2 h-4 w-4" />
+                        Dark Mode
+                      </>
+                    )}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={handleSignOut}
+                    className="cursor-pointer text-destructive focus:text-destructive"
+                  >
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Sign Out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <div className="container mx-auto px-4 py-6">
+        <div className="flex gap-6">
+          {/* Side Navigation */}
+          <aside
+            className={cn(
+              "fixed inset-y-0 left-0 z-40 w-64 pt-20 pb-4 px-4 bg-card/95 backdrop-blur-md border-r border-border/50 transform transition-transform duration-200 ease-in-out lg:relative lg:inset-auto lg:w-56 lg:pt-0 lg:px-0 lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:transform-none lg:block",
+              sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+            )}
+          >
+            <div className="space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = location.pathname === item.to;
+                return (
+                  <Link key={item.to} to={item.to} onClick={() => setSidebarOpen(false)}>
+                    <Button
+                      variant="ghost"
+                      className={cn(
+                        "w-full justify-start gap-3 transition-all",
+                        isActive
+                          ? "bg-primary/10 text-primary border border-primary/20 shadow-sm"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                      )}
+                    >
+                      <Icon className={cn("h-4 w-4", isActive && "text-primary")} />
+                      {item.label}
+                    </Button>
+                  </Link>
+                );
+              })}
+            </div>
+          </aside>
+
+          {/* Overlay for mobile */}
+          {sidebarOpen && (
+            <div
+              className="fixed inset-0 z-30 bg-background/80 backdrop-blur-sm lg:hidden"
+              onClick={() => setSidebarOpen(false)}
+            />
+          )}
+
+          {/* Main Content */}
+          <main className="flex-1 min-h-[600px]">{children}</main>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default DashboardLayout;
