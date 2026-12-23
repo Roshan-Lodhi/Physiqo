@@ -1,5 +1,4 @@
 import * as React from "react";
-import * as TogglePrimitive from "@radix-ui/react-toggle";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
@@ -22,16 +21,42 @@ const toggleVariants = cva(
       variant: "default",
       size: "default",
     },
-  },
+  }
 );
 
-const Toggle = React.forwardRef<
-  React.ElementRef<typeof TogglePrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof TogglePrimitive.Root> & VariantProps<typeof toggleVariants>
->(({ className, variant, size, ...props }, ref) => (
-  <TogglePrimitive.Root ref={ref} className={cn(toggleVariants({ variant, size, className }))} {...props} />
-));
+export interface ToggleProps
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
+    VariantProps<typeof toggleVariants> {
+  pressed?: boolean;
+  defaultPressed?: boolean;
+  onPressedChange?: (pressed: boolean) => void;
+}
 
-Toggle.displayName = TogglePrimitive.Root.displayName;
+const Toggle = React.forwardRef<HTMLButtonElement, ToggleProps>(
+  ({ className, variant, size, pressed, defaultPressed = false, onPressedChange, onClick, ...props }, ref) => {
+    const [internal, setInternal] = React.useState(defaultPressed);
+    const isControlled = pressed !== undefined;
+    const isOn = isControlled ? pressed : internal;
+
+    return (
+      <button
+        ref={ref}
+        type="button"
+        aria-pressed={isOn}
+        data-state={isOn ? "on" : "off"}
+        onClick={(e) => {
+          const next = !isOn;
+          if (!isControlled) setInternal(next);
+          onPressedChange?.(next);
+          onClick?.(e);
+        }}
+        className={cn(toggleVariants({ variant, size, className }))}
+        {...props}
+      />
+    );
+  }
+);
+
+Toggle.displayName = "Toggle";
 
 export { Toggle, toggleVariants };

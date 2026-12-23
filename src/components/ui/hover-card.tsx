@@ -1,27 +1,61 @@
 import * as React from "react";
-import * as HoverCardPrimitive from "@radix-ui/react-hover-card";
-
+import { Slot } from "@/lib/slot";
 import { cn } from "@/lib/utils";
 
-const HoverCard = HoverCardPrimitive.Root;
+const HoverCardContext = React.createContext<{ open: boolean; setOpen: (o: boolean) => void }>({
+  open: false,
+  setOpen: () => {},
+});
 
-const HoverCardTrigger = HoverCardPrimitive.Trigger;
+const HoverCard = ({ children }: { children?: React.ReactNode }) => {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <HoverCardContext.Provider value={{ open, setOpen }}>
+      <span
+        className="relative inline-block"
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+      >
+        {children}
+      </span>
+    </HoverCardContext.Provider>
+  );
+};
+
+const HoverCardTrigger = React.forwardRef<
+  HTMLSpanElement,
+  React.HTMLAttributes<HTMLSpanElement> & { asChild?: boolean }
+>(({ asChild = false, ...props }, ref) => {
+  if (asChild) {
+    return <Slot ref={ref as React.Ref<HTMLElement>} {...props} />;
+  }
+  return <span ref={ref} {...props} />;
+});
+HoverCardTrigger.displayName = "HoverCardTrigger";
 
 const HoverCardContent = React.forwardRef<
-  React.ElementRef<typeof HoverCardPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof HoverCardPrimitive.Content>
->(({ className, align = "center", sideOffset = 4, ...props }, ref) => (
-  <HoverCardPrimitive.Content
-    ref={ref}
-    align={align}
-    sideOffset={sideOffset}
-    className={cn(
-      "z-50 w-64 rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-      className,
-    )}
-    {...props}
-  />
-));
-HoverCardContent.displayName = HoverCardPrimitive.Content.displayName;
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement> & { align?: "start" | "center" | "end"; sideOffset?: number }
+>(({ className, align = "center", sideOffset = 4, style, ...props }, ref) => {
+  const { open } = React.useContext(HoverCardContext);
+  if (!open) return null;
+
+  const alignClass =
+    align === "end" ? "right-0" : align === "start" ? "left-0" : "left-1/2 -translate-x-1/2";
+
+  return (
+    <div
+      ref={ref}
+      style={{ marginTop: sideOffset, ...style }}
+      className={cn(
+        "absolute top-full z-50 w-64 rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-none",
+        alignClass,
+        className
+      )}
+      {...props}
+    />
+  );
+});
+HoverCardContent.displayName = "HoverCardContent";
 
 export { HoverCard, HoverCardTrigger, HoverCardContent };

@@ -1,23 +1,42 @@
 import * as React from "react";
-import * as SliderPrimitive from "@radix-ui/react-slider";
 
 import { cn } from "@/lib/utils";
 
-const Slider = React.forwardRef<
-  React.ElementRef<typeof SliderPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof SliderPrimitive.Root>
->(({ className, ...props }, ref) => (
-  <SliderPrimitive.Root
-    ref={ref}
-    className={cn("relative flex w-full touch-none select-none items-center", className)}
-    {...props}
-  >
-    <SliderPrimitive.Track className="relative h-2 w-full grow overflow-hidden rounded-full bg-secondary">
-      <SliderPrimitive.Range className="absolute h-full bg-primary" />
-    </SliderPrimitive.Track>
-    <SliderPrimitive.Thumb className="block h-5 w-5 rounded-full border-2 border-primary bg-background ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50" />
-  </SliderPrimitive.Root>
-));
-Slider.displayName = SliderPrimitive.Root.displayName;
+export interface SliderProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange"> {
+  value?: number[];
+  defaultValue?: number[];
+  onValueChange?: (value: number[]) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+}
+
+const Slider = React.forwardRef<HTMLInputElement, SliderProps>(
+  ({ className, value, defaultValue = [0], onValueChange, min = 0, max = 100, step = 1, ...props }, ref) => {
+    const [internal, setInternal] = React.useState(defaultValue[0] ?? 0);
+    const current = value !== undefined ? (value[0] ?? 0) : internal;
+
+    return (
+      <div className={cn("relative flex w-full touch-none select-none items-center", className)}>
+        <input
+          ref={ref}
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={current}
+          onChange={(e) => {
+            const num = Number(e.target.value);
+            if (value === undefined) setInternal(num);
+            onValueChange?.([num]);
+          }}
+          className="h-2 w-full cursor-pointer appearance-none rounded-full bg-secondary accent-primary"
+          {...props}
+        />
+      </div>
+    );
+  }
+);
+Slider.displayName = "Slider";
 
 export { Slider };

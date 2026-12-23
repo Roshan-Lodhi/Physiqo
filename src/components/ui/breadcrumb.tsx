@@ -1,7 +1,7 @@
 import * as React from "react";
-import { Slot } from "@radix-ui/react-slot";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
 
+import { Slot } from "@/lib/slot";
 import { cn } from "@/lib/utils";
 
 const Breadcrumb = React.forwardRef<
@@ -18,18 +18,18 @@ const BreadcrumbList = React.forwardRef<HTMLOListElement, React.ComponentPropsWi
       ref={ref}
       className={cn(
         "flex flex-wrap items-center gap-1.5 break-words text-sm text-muted-foreground sm:gap-2.5",
-        className,
+        className
       )}
       {...props}
     />
-  ),
+  )
 );
 BreadcrumbList.displayName = "BreadcrumbList";
 
 const BreadcrumbItem = React.forwardRef<HTMLLIElement, React.ComponentPropsWithoutRef<"li">>(
   ({ className, ...props }, ref) => (
     <li ref={ref} className={cn("inline-flex items-center gap-1.5", className)} {...props} />
-  ),
+  )
 );
 BreadcrumbItem.displayName = "BreadcrumbItem";
 
@@ -39,9 +39,10 @@ const BreadcrumbLink = React.forwardRef<
     asChild?: boolean;
   }
 >(({ asChild, className, ...props }, ref) => {
-  const Comp = asChild ? Slot : "a";
-
-  return <Comp ref={ref} className={cn("transition-colors hover:text-foreground", className)} {...props} />;
+  if (asChild) {
+    return <Slot ref={ref as React.Ref<HTMLElement>} className={cn("transition-colors hover:text-foreground", className)} {...props} />;
+  }
+  return <a ref={ref} className={cn("transition-colors hover:text-foreground", className)} {...props} />;
 });
 BreadcrumbLink.displayName = "BreadcrumbLink";
 
@@ -55,7 +56,7 @@ const BreadcrumbPage = React.forwardRef<HTMLSpanElement, React.ComponentPropsWit
       className={cn("font-normal text-foreground", className)}
       {...props}
     />
-  ),
+  )
 );
 BreadcrumbPage.displayName = "BreadcrumbPage";
 
@@ -77,7 +78,7 @@ const BreadcrumbEllipsis = ({ className, ...props }: React.ComponentProps<"span"
     <span className="sr-only">More</span>
   </span>
 );
-BreadcrumbEllipsis.displayName = "BreadcrumbElipssis";
+BreadcrumbEllipsis.displayName = "BreadcrumbEllipsis";
 
 export {
   Breadcrumb,

@@ -1,73 +1,115 @@
-# Welcome to your Lovable project
+# PHYSIQO – Full-Stack Fitness & Nutrition Tracker
 
-## Project info
+**Craft Your Ultimate Self.** PHYSIQO is a full-stack fitness, nutrition, and wellness tracking web application powered by a **React + TypeScript + Vite + Tailwind CSS** frontend and a **Java 21 + Spring Boot 3.4.5 + MongoDB** REST backend.
 
-**URL**: https://lovable.dev/projects/2e64f994-d5cb-4143-a119-0cb439f9f3f3
+---
 
-## How can I edit this code?
+## Tech Stack
 
-There are several ways of editing your application.
+### Frontend (Repository Root)
+- **Framework**: React 18, TypeScript, Vite
+- **Styling & UI**: Tailwind CSS with custom accessible React/ARIA UI primitives in `src/components/ui/` (dark & light theme support)
+- **HTTP & Auth**: Native `fetch` client (`src/api/axiosConfig.ts`) with `AbortController` timeouts, JWT Bearer token handling, and `ProtectedRoute` guard
+- **State & Routing**: React Router v6, TanStack Query
 
-**Use Lovable**
+### Backend (`backend/`)
+- **Runtime**: Java 21, Spring Boot 3.4.5, Maven Wrapper (`mvnw` / `mvnw.cmd`)
+- **Database**: Spring Data MongoDB (`mongodb://localhost:27017/physiqo`)
+- **Security**: Spring Security (stateless), BCrypt password hashing, JJWT (`0.12.6`) Bearer authentication, global CORS (`http://localhost:5173`, `http://localhost:5174`)
+- **Validation & Errors**: Jakarta Validation + `@RestControllerAdvice` returning consistent `{ message, status }` JSON payloads
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/2e64f994-d5cb-4143-a119-0cb439f9f3f3) and start prompting.
+---
 
-Changes made via Lovable will be committed automatically to this repo.
+## Features
 
-**Use your preferred IDE**
+- **Authentication**: Sign Up, Sign In, and Forgot Password (`/auth`) backed by `/api/auth/*`
+- **Dashboard (`/dashboard`)**: Daily calories, workouts, weekly progress, weight, water intake, and sleep summary
+- **Meal Log (`/meals`)**: Full CRUD with instant local nutrition database + optional OpenAI/Gemini macro auto-fill
+- **Workouts (`/workouts`)**: Full CRUD with exercise sets/reps/weights and automatic calorie calculation
+- **Water (`/water`) & Sleep (`/sleep`)**: Quick-add hydration tracking, goal setting, sleep logs, and averages
+- **Macro Calculator (`/macros`) & Profile (`/profile`)**: TDEE/macro calculation, goal persistence, and avatar upload
+- **Exercise Library (`/exercises`) & Templates (`/templates`)**: Exercise guides with animations and reusable workout templates
+- **Photo Progress (`/photos`), Reminders (`/reminders`), Analytics (`/analytics`), Wearables (`/wearables`), AI Plans (`/ai-recommendations`), and Community (`/social`)**
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+---
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+## Prerequisites
 
-Follow these steps:
+- **Node.js** (18+) and **npm**
+- **Java 21** (no global Maven install required; `backend/` includes `mvnw` / `mvnw.cmd`)
+- **MongoDB** running locally on `mongodb://localhost:27017/physiqo` (or set `MONGODB_URI`)
+
+---
+
+## Getting Started
+
+### 1. Configure Environment Variables
+
+Copy `.env.example` to `.env` in the repository root and update values as needed:
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
+cp .env.example .env
+```
 
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
+Default frontend API base URL:
 
-# Step 3: Install the necessary dependencies.
-npm i
+```env
+VITE_API_BASE_URL="http://localhost:8080/api"
+```
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
+### 2. Start the Backend (`backend/`)
+
+```powershell
+cd backend
+.\mvnw.cmd clean package -DskipTests
+java -jar target\physiqo-backend-0.0.1-SNAPSHOT.jar
+```
+
+Verify health check:
+
+```sh
+curl http://localhost:8080/api/ping
+# {"status":"ok"}
+```
+
+Optional backend environment overrides (`backend/src/main/resources/application.yml`):
+- `PORT` (default `8080`)
+- `MONGODB_URI` (default `mongodb://localhost:27017/physiqo`)
+- `JWT_SECRET`
+- `JWT_EXPIRATION_MS` (default `604800000`)
+
+### 3. Start the Frontend (Repository Root)
+
+```sh
+npm install
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+Frontend runs at `http://localhost:5173`.
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+---
 
-**Use GitHub Codespaces**
+## Build & Verification Commands
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+### Frontend
+```powershell
+npx tsc --noEmit
+npm run build
+```
 
-## What technologies are used for this project?
+### Backend
+```powershell
+cd backend
+.\mvnw.cmd clean package -DskipTests
+```
 
-This project is built with:
+---
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+## REST API Overview
 
-## How can I deploy this project?
-
-Simply open [Lovable](https://lovable.dev/projects/2e64f994-d5cb-4143-a119-0cb439f9f3f3) and click on Share -> Publish.
-
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+- **Public**: `GET /api/ping`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/forgot-password`
+- **Authenticated (Bearer JWT)**:
+  - `/api/profile`, `POST /api/profile/avatar`, `/api/goals`
+  - `/api/meals`, `/api/workouts`, `/api/water`, `/api/sleep`, `/api/photos`, `/api/reminders`
+  - `/api/templates`, `/api/workout-plans`, `/api/meal-plans`, `/api/wearables`, `/api/exercises`
+  - `/api/social/feed`, `/api/social/users`, `/api/social/leaderboard`, `/api/social/share`, `/api/social/like/{id}`, `/api/social/follow/{id}`
