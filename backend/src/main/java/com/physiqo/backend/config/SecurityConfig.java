@@ -35,7 +35,7 @@ public class SecurityConfig {
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
             ObjectMapper objectMapper,
-            @Value("${cors.allowed-origins:http://localhost:5173,http://localhost:5174}") String corsAllowedOrigins
+            @Value("${cors.allowed-origins:http://localhost:5173,http://localhost:5174,https://physiqo-co.vercel.app,https://physiqo-roshanlodhi06.vercel.app,https://physiqo-git-main-roshanlodhi06.vercel.app}") String corsAllowedOrigins
     ) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.objectMapper = objectMapper;
