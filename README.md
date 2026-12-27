@@ -1,6 +1,14 @@
 # PHYSIQO – Full-Stack Fitness & Nutrition Tracker
 
-**Craft Your Ultimate Self.** PHYSIQO is a full-stack fitness, nutrition, and wellness tracking web application powered by a **React + TypeScript + Vite + Tailwind CSS** frontend and a **Java 21 + Spring Boot 3.4.5 + MongoDB** REST backend.
+**Craft Your Ultimate Self.** PHYSIQO is a full-stack fitness, nutrition, and wellness tracking platform powered by a **React 18 + TypeScript + Vite + Tailwind CSS** frontend and a **Java 21 + Spring Boot 3.4.5 + Spring Data MongoDB** REST API backend.
+
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Vite](https://img.shields.io/badge/Vite-Bundler-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-Utility_UI-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.4.5-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Java](https://img.shields.io/badge/Java-21_LTS-ED8B00?logo=openjdk&logoColor=white)](https://openjdk.org/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Spring_Data-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 
 ---
 
@@ -15,7 +23,7 @@
 ### Backend (`backend/`)
 - **Runtime**: Java 21, Spring Boot 3.4.5, Maven Wrapper (`mvnw` / `mvnw.cmd`)
 - **Database**: Spring Data MongoDB (`mongodb://localhost:27017/physiqo`)
-- **Security**: Spring Security (stateless), BCrypt password hashing, JJWT (`0.12.6`) Bearer authentication, global CORS (`http://localhost:5173`, `http://localhost:5174`)
+- **Security**: Spring Security (stateless), BCrypt password hashing, JJWT (`0.12.6`) Bearer authentication, global CORS (`http://localhost:5173`, `http://localhost:5174`, `CORS_ALLOWED_ORIGINS`)
 - **Validation & Errors**: Jakarta Validation + `@RestControllerAdvice` returning consistent `{ message, status }` JSON payloads
 
 ---
@@ -23,18 +31,17 @@
 ## Features
 
 - **Authentication**: Sign Up, Sign In, and Forgot Password (`/auth`) backed by `/api/auth/*`
-- **Dashboard (`/dashboard`)**: Daily calories, workouts, weekly progress, weight, water intake, and sleep summary
-- **Meal Log (`/meals`)**: Full CRUD with instant local nutrition database + optional OpenAI/Gemini macro auto-fill
+- **Dashboard (`/dashboard`)**: Smart Streak & Consistency Score card (`/api/dashboard/streak`), daily calories, workouts, weekly progress, weight, water intake, and sleep summary
+- **Meal Log (`/meals`)**: Full CRUD with 1-click Indian Diet Quick-Add Presets (`Roti`, `Dal`, `Paneer`, `Poha`, `Boiled Eggs`, `Rice`, `Curd`) + instant local nutrition lookup
 - **Workouts (`/workouts`)**: Full CRUD with exercise sets/reps/weights and automatic calorie calculation
 - **Water (`/water`) & Sleep (`/sleep`)**: Quick-add hydration tracking, goal setting, sleep logs, and averages
-- **Macro Calculator (`/macros`) & Profile (`/profile`)**: TDEE/macro calculation, goal persistence, and avatar upload
+- **Macro Calculator (`/macros`) & Profile (`/profile`)**: Body Weight & TDEE Trend tracking (`/api/weights`), auto-recalculated daily targets, goal persistence, and avatar upload
 - **Exercise Library (`/exercises`) & Templates (`/templates`)**: Exercise guides with animations and reusable workout templates
 - **Photo Progress (`/photos`), Reminders (`/reminders`), Analytics (`/analytics`), Wearables (`/wearables`), AI Plans (`/ai-recommendations`), and Community (`/social`)**
 
 ---
 
 ## Prerequisites
-
 - **Node.js** (18+) and **npm**
 - **Java 21** (no global Maven install required; `backend/` includes `mvnw` / `mvnw.cmd`)
 - **MongoDB** running locally on `mongodb://localhost:27017/physiqo` (or set `MONGODB_URI`)
@@ -112,4 +119,5 @@ cd backend
   - `/api/profile`, `POST /api/profile/avatar`, `/api/goals`
   - `/api/meals`, `/api/workouts`, `/api/water`, `/api/sleep`, `/api/photos`, `/api/reminders`
   - `/api/templates`, `/api/workout-plans`, `/api/meal-plans`, `/api/wearables`, `/api/exercises`
+  - `/api/dashboard/streak`, `/api/weights`
   - `/api/social/feed`, `/api/social/users`, `/api/social/leaderboard`, `/api/social/share`, `/api/social/like/{id}`, `/api/social/follow/{id}`
