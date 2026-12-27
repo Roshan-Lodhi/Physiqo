@@ -121,6 +121,76 @@ export interface WeightLogResponse {
   goal: GoalRecord | null;
 }
 
+export interface PlanExercise {
+  name: string;
+  sets: number;
+  reps: string;
+  rest: number;
+  notes?: string;
+}
+
+export interface WorkoutPlanDay {
+  day: number;
+  name: string;
+  type: string;
+  duration: number;
+  difficulty: string;
+  caloriesBurned: number;
+  exercises: PlanExercise[];
+  notes?: string;
+}
+
+export interface WorkoutPlanRecord {
+  id: string;
+  planName: string;
+  weekPlan: WorkoutPlanDay[];
+  goalType: string;
+  fitnessLevel: string;
+  isActive: boolean;
+  createdAt?: string | null;
+}
+
+export interface MealPlanItem {
+  mealType: string;
+  name: string;
+  ingredients?: string[];
+  calories: number;
+  protein: number;
+  carbs: number;
+  fats: number;
+  notes?: string;
+}
+
+export interface MealPlanDay {
+  day: number;
+  dayName: string;
+  meals: MealPlanItem[];
+  dailyTotals?: {
+    calories: number;
+    protein: number;
+    carbs: number;
+    fats: number;
+  };
+}
+
+export interface MealPlanRecord {
+  id: string;
+  planName: string;
+  daysPlan: MealPlanDay[];
+  groceryList: Record<string, string[]>;
+  dietaryPreferences: {
+    goal?: string;
+    preferences?: string;
+    cuisine?: string;
+  };
+  targetCalories: number;
+  targetProtein: number;
+  targetCarbs: number;
+  targetFats: number;
+  isActive: boolean;
+  createdAt?: string | null;
+}
+
 export function normalizeMeal(raw: Record<string, unknown>): MealRecord {
   return {
     id: getDocumentId(raw),
@@ -425,5 +495,79 @@ export const weightsApi = {
   },
   remove: async (id: string) => {
     await apiClient.delete(`/weights/${id}`);
+  },
+};
+
+export function normalizeWorkoutPlan(raw: Record<string, unknown>): WorkoutPlanRecord {
+  const weekPlanRaw = raw.weekPlan ?? raw.week_plan;
+  return {
+    id: getDocumentId(raw),
+    planName: String(raw.planName ?? raw.plan_name ?? "Weekly Workout Plan"),
+    weekPlan: Array.isArray(weekPlanRaw) ? (weekPlanRaw as WorkoutPlanDay[]) : [],
+    goalType: String(raw.goalType ?? raw.goal_type ?? "muscle_gain"),
+    fitnessLevel: String(raw.fitnessLevel ?? raw.fitness_level ?? "intermediate"),
+    isActive: Boolean(raw.isActive ?? raw.is_active ?? false),
+    createdAt: (raw.createdAt ?? raw.created_at ?? null) as string | null,
+  };
+}
+
+export function normalizeMealPlan(raw: Record<string, unknown>): MealPlanRecord {
+  const daysPlanRaw = raw.daysPlan ?? raw.days_plan;
+  const groceryRaw = raw.groceryList ?? raw.grocery_list;
+  const prefsRaw = raw.dietaryPreferences ?? raw.dietary_preferences;
+  return {
+    id: getDocumentId(raw),
+    planName: String(raw.planName ?? raw.plan_name ?? "7-Day Meal Plan"),
+    daysPlan: Array.isArray(daysPlanRaw) ? (daysPlanRaw as MealPlanDay[]) : [],
+    groceryList:
+      groceryRaw && typeof groceryRaw === "object" && !Array.isArray(groceryRaw)
+        ? (groceryRaw as Record<string, string[]>)
+        : {},
+    dietaryPreferences:
+      prefsRaw && typeof prefsRaw === "object" && !Array.isArray(prefsRaw)
+        ? (prefsRaw as MealPlanRecord["dietaryPreferences"])
+        : {},
+    targetCalories: Number(raw.targetCalories ?? raw.target_calories ?? 2000),
+    targetProtein: Number(raw.targetProtein ?? raw.target_protein ?? 150),
+    targetCarbs: Number(raw.targetCarbs ?? raw.target_carbs ?? 200),
+    targetFats: Number(raw.targetFats ?? raw.target_fats ?? 65),
+    isActive: Boolean(raw.isActive ?? raw.is_active ?? false),
+    createdAt: (raw.createdAt ?? raw.created_at ?? null) as string | null,
+  };
+}
+
+export const workoutPlansApi = {
+  list: async (): Promise<WorkoutPlanRecord[]> => {
+    const { data } = await apiClient.get("/workout-plans");
+    return extractArray<Record<string, unknown>>(data).map(normalizeWorkoutPlan);
+  },
+  create: async (payload: Record<string, unknown>): Promise<WorkoutPlanRecord> => {
+    const { data } = await apiClient.post("/workout-plans", payload);
+    return normalizeWorkoutPlan((data?.data || data) as Record<string, unknown>);
+  },
+  activate: async (id: string): Promise<WorkoutPlanRecord> => {
+    const { data } = await apiClient.put(`/workout-plans/${id}/activate`);
+    return normalizeWorkoutPlan((data?.data || data) as Record<string, unknown>);
+  },
+  remove: async (id: string) => {
+    await apiClient.delete(`/workout-plans/${id}`);
+  },
+};
+
+export const mealPlansApi = {
+  list: async (): Promise<MealPlanRecord[]> => {
+    const { data } = await apiClient.get("/meal-plans");
+    return extractArray<Record<string, unknown>>(data).map(normalizeMealPlan);
+  },
+  create: async (payload: Record<string, unknown>): Promise<MealPlanRecord> => {
+    const { data } = await apiClient.post("/meal-plans", payload);
+    return normalizeMealPlan((data?.data || data) as Record<string, unknown>);
+  },
+  activate: async (id: string): Promise<MealPlanRecord> => {
+    const { data } = await apiClient.put(`/meal-plans/${id}/activate`);
+    return normalizeMealPlan((data?.data || data) as Record<string, unknown>);
+  },
+  remove: async (id: string) => {
+    await apiClient.delete(`/meal-plans/${id}`);
   },
 };
