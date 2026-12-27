@@ -251,7 +251,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
           {/* Side Navigation */}
           <aside
             className={cn(
-              "fixed inset-y-0 left-0 z-40 w-64 pt-20 pb-4 px-4 bg-card/95 backdrop-blur-md border-r border-border/50 transform transition-transform duration-200 ease-in-out lg:relative lg:inset-auto lg:w-56 lg:pt-0 lg:px-0 lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:transform-none lg:block",
+              "fixed top-16 bottom-0 left-0 z-40 w-64 py-4 px-4 overflow-y-auto bg-card/95 backdrop-blur-md border-r border-border/50 transform transition-transform duration-200 ease-in-out lg:relative lg:top-auto lg:bottom-auto lg:inset-auto lg:w-56 lg:py-0 lg:px-0 lg:overflow-visible lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:transform-none lg:block",
               sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
             )}
           >

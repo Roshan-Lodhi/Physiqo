@@ -1,11 +1,21 @@
 import { useEffect, useState } from "react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dumbbell, TrendingUp, Target, Plus, Droplets, Moon, Flame } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
+import { Dumbbell, TrendingUp, Target, Plus, Droplets, Moon, Flame, Award, CheckCircle2, Circle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
-import { mealsApi, profileApi, sleepApi, waterApi, workoutsApi } from "@/api/physiqoApi";
+import {
+  dashboardApi,
+  DashboardStreakRecord,
+  mealsApi,
+  profileApi,
+  sleepApi,
+  waterApi,
+  workoutsApi,
+} from "@/api/physiqoApi";
 import { getLocalDateString, safeParseDate } from "@/lib/mongoUtils";
 
 function computeSleepHours(sleepStart?: string | null, sleepEnd?: string | null): number {
@@ -30,6 +40,28 @@ function computeSleepHours(sleepStart?: string | null, sleepEnd?: string | null)
   return 0;
 }
 
+const DEFAULT_STREAK: DashboardStreakRecord = {
+  overallStreakDays: 0,
+  calorieStreakDays: 0,
+  waterStreakDays: 0,
+  workoutStreakDays: 0,
+  consistencyScore: 0,
+  activeDaysLast7: 0,
+  calorieTarget: 2000,
+  waterTarget: 2000,
+  weeklyWorkoutTarget: 3,
+  todayStatus: {
+    caloriesLogged: 0,
+    calorieGoalMet: false,
+    mealLogged: false,
+    waterLoggedMl: 0,
+    waterGoalMet: false,
+    waterLogged: false,
+    workoutsLogged: 0,
+    workoutLogged: false,
+  },
+};
+
 const Dashboard = () => {
   const [stats, setStats] = useState({
     todayCalories: 0,
@@ -39,6 +71,7 @@ const Dashboard = () => {
     waterIntake: 0,
     sleepHours: 0,
   });
+  const [streak, setStreak] = useState<DashboardStreakRecord>(DEFAULT_STREAK);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
@@ -54,19 +87,25 @@ const Dashboard = () => {
       weekAgoDate.setDate(weekAgoDate.getDate() - 7);
       const weekAgo = getLocalDateString(weekAgoDate);
 
-      const [mealsRes, workoutsRes, profileRes, waterRes, sleepRes] = await Promise.allSettled([
-        mealsApi.list(),
-        workoutsApi.list(),
-        profileApi.get(),
-        waterApi.list(today),
-        sleepApi.list(),
-      ]);
+      const [mealsRes, workoutsRes, profileRes, waterRes, sleepRes, streakRes] =
+        await Promise.allSettled([
+          mealsApi.list(),
+          workoutsApi.list(),
+          profileApi.get(),
+          waterApi.list(today),
+          sleepApi.list(),
+          dashboardApi.getStreak(today),
+        ]);
 
       const meals = mealsRes.status === "fulfilled" ? mealsRes.value : [];
       const workouts = workoutsRes.status === "fulfilled" ? workoutsRes.value : [];
       const profile = profileRes.status === "fulfilled" ? profileRes.value : null;
       const waterLogs = waterRes.status === "fulfilled" ? waterRes.value : [];
       const sleepLogs = sleepRes.status === "fulfilled" ? sleepRes.value : [];
+
+      if (streakRes.status === "fulfilled" && streakRes.value) {
+        setStreak(streakRes.value);
+      }
 
       const totalCalories = meals
         .filter((m) => m.date === today)
@@ -206,6 +245,87 @@ const Dashboard = () => {
             );
           })}
         </div>
+
+        {/* Smart Streak & Consistency Score */}
+        <Card className="border-primary/25 bg-gradient-to-br from-primary/5 via-card to-card shadow-card">
+          <CardHeader className="pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-foreground">
+                  <Award className="h-5 w-5 text-primary" />
+                  Smart Streak & Consistency Score
+                </CardTitle>
+                <CardDescription>
+                  7-day tracking consistency across meals, hydration, and workouts
+                </CardDescription>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="secondary" className="text-sm font-bold px-3 py-1">
+                  🔥 {streak.overallStreakDays}d Streak
+                </Badge>
+                <Badge className="text-sm font-bold px-3 py-1 bg-primary text-primary-foreground">
+                  {streak.consistencyScore}% Consistency
+                </Badge>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>7-Day Consistency ({streak.activeDaysLast7}/7 active days)</span>
+                <span className="font-semibold text-foreground">{streak.consistencyScore}%</span>
+              </div>
+              <Progress value={streak.consistencyScore} className="h-2.5" />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3 rounded-lg border border-border/60 bg-background/60 flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-muted-foreground">Nutrition Streak</p>
+                  <p className="text-lg font-bold">{streak.calorieStreakDays}d</p>
+                  <p className="text-xs text-muted-foreground">
+                    {streak.todayStatus.caloriesLogged} / {streak.calorieTarget} kcal
+                  </p>
+                </div>
+                {streak.todayStatus.mealLogged ? (
+                  <CheckCircle2 className="h-5 w-5 text-primary shrink-0" />
+                ) : (
+                  <Circle className="h-5 w-5 text-muted-foreground/40 shrink-0" />
+                )}
+              </div>
+
+              <div className="p-3 rounded-lg border border-border/60 bg-background/60 flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-muted-foreground">Hydration Streak</p>
+                  <p className="text-lg font-bold">{streak.waterStreakDays}d</p>
+                  <p className="text-xs text-muted-foreground">
+                    {streak.todayStatus.waterLoggedMl} / {streak.waterTarget} ml
+                  </p>
+                </div>
+                {streak.todayStatus.waterLogged ? (
+                  <CheckCircle2 className="h-5 w-5 text-blue-500 shrink-0" />
+                ) : (
+                  <Circle className="h-5 w-5 text-muted-foreground/40 shrink-0" />
+                )}
+              </div>
+
+              <div className="p-3 rounded-lg border border-border/60 bg-background/60 flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-muted-foreground">Workout Streak</p>
+                  <p className="text-lg font-bold">{streak.workoutStreakDays}d</p>
+                  <p className="text-xs text-muted-foreground">
+                    {streak.todayStatus.workoutsLogged} logged today
+                  </p>
+                </div>
+                {streak.todayStatus.workoutLogged ? (
+                  <CheckCircle2 className="h-5 w-5 text-orange-500 shrink-0" />
+                ) : (
+                  <Circle className="h-5 w-5 text-muted-foreground/40 shrink-0" />
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Quick Actions */}
         <Card className="border-border/50 bg-card/50 backdrop-blur-sm shadow-card">

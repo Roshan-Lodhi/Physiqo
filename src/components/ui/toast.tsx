@@ -42,10 +42,19 @@ export interface ToastProps
     VariantProps<typeof toastVariants> {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  duration?: number;
 }
 
 const Toast = React.forwardRef<HTMLDivElement, ToastProps>(
-  ({ className, variant, open = true, onOpenChange, ...props }, ref) => {
+  ({ className, variant, open = true, onOpenChange, duration = 4000, ...props }, ref) => {
+    React.useEffect(() => {
+      if (open === false || duration === Infinity || duration <= 0) return;
+      const timer = setTimeout(() => {
+        onOpenChange?.(false);
+      }, duration);
+      return () => clearTimeout(timer);
+    }, [open, duration, onOpenChange]);
+
     if (open === false) return null;
 
     return (

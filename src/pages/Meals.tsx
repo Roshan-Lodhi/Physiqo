@@ -149,10 +149,21 @@ const localLookup = (name: string) => {
   return partial ? LOCAL_NUTRITION_DB[partial] : null;
 };
 
+const INDIAN_DIET_PRESETS = [
+  { name: "Roti", serving: "1 pc", meal_type: "lunch", calories: 100, protein: 3, carbs: 18, fats: 3, emoji: "🫓" },
+  { name: "Dal", serving: "1 bowl", meal_type: "lunch", calories: 180, protein: 12, carbs: 30, fats: 3, emoji: "🍲" },
+  { name: "Paneer", serving: "100g", meal_type: "dinner", calories: 265, protein: 18, carbs: 4, fats: 20, emoji: "🧀" },
+  { name: "Poha", serving: "1 plate", meal_type: "breakfast", calories: 250, protein: 5, carbs: 48, fats: 4, emoji: "🍚" },
+  { name: "Boiled Eggs", serving: "2 pcs", meal_type: "breakfast", calories: 150, protein: 12, carbs: 2, fats: 10, emoji: "🥚" },
+  { name: "Rice", serving: "1 bowl", meal_type: "lunch", calories: 220, protein: 5, carbs: 46, fats: 2, emoji: "🍛" },
+  { name: "Curd", serving: "1 bowl", meal_type: "healthy-addons", calories: 100, protein: 6, carbs: 8, fats: 4, emoji: "🥛" },
+];
+
 const Meals = () => {
   const [meals, setMeals] = useState<MealRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [quickAdding, setQuickAdding] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const [editingMeal, setEditingMeal] = useState<MealRecord | null>(null);
@@ -357,6 +368,47 @@ const Meals = () => {
     } catch (error) {
       toast({ title: "Error", description: getApiErrorMessage(error), variant: "destructive" });
     }
+  };
+
+  const handleQuickAddPreset = async (preset: (typeof INDIAN_DIET_PRESETS)[number]) => {
+    if (quickAdding || submitting) return;
+    setQuickAdding(preset.name);
+    try {
+      await mealsApi.create({
+        date: getLocalDateString(),
+        mealType: preset.meal_type,
+        meal_type: preset.meal_type,
+        name: `${preset.name} (${preset.serving})`,
+        calories: preset.calories,
+        protein: preset.protein,
+        carbs: preset.carbs,
+        fats: preset.fats,
+      });
+      toast({
+        title: `Added ${preset.name}!`,
+        description: `${preset.calories} kcal • ${preset.protein}g P • ${preset.carbs}g C • ${preset.fats}g F`,
+      });
+      await loadMeals();
+    } catch (error) {
+      toast({ title: "Error", description: getApiErrorMessage(error), variant: "destructive" });
+    } finally {
+      setQuickAdding(null);
+    }
+  };
+
+  const handleCustomizePreset = (preset: (typeof INDIAN_DIET_PRESETS)[number]) => {
+    setEditingMeal(null);
+    setFormData({
+      date: getLocalDateString(),
+      meal_type: preset.meal_type,
+      name: `${preset.name} (${preset.serving})`,
+      calories: preset.calories.toString(),
+      protein: preset.protein.toString(),
+      carbs: preset.carbs.toString(),
+      fats: preset.fats.toString(),
+      notes: "",
+    });
+    setDialogOpen(true);
   };
 
   const getTodayStats = () => {
@@ -608,6 +660,55 @@ const Meals = () => {
           })}
         </div>
 
+        {/* Indian Diet Quick-Add Presets */}
+        <Card className="shadow-card border-primary/20">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              Indian Diet Quick-Add Presets
+            </CardTitle>
+            <CardDescription>
+              Tap any item to log instantly, or click the pencil to customize portions
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+              {INDIAN_DIET_PRESETS.map((preset) => {
+                const isAdding = quickAdding === preset.name;
+                return (
+                  <div
+                    key={preset.name}
+                    className="flex flex-col rounded-xl border border-border/60 bg-muted/20 hover:border-primary/40 transition-all overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      disabled={Boolean(quickAdding)}
+                      onClick={() => handleQuickAddPreset(preset)}
+                      className="flex-1 p-2.5 text-left hover:bg-primary/5 transition-colors disabled:opacity-50"
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-lg">{preset.emoji}</span>
+                        {isAdding && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
+                      </div>
+                      <p className="font-semibold text-sm leading-tight">{preset.name}</p>
+                      <p className="text-[11px] text-muted-foreground">{preset.serving} • {preset.calories} kcal</p>
+                      <p className="text-[10px] text-primary mt-0.5">{preset.protein}g P · {preset.carbs}g C · {preset.fats}g F</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCustomizePreset(preset)}
+                      className="border-t border-border/40 px-2.5 py-1 text-[11px] text-muted-foreground hover:text-primary hover:bg-muted/40 flex items-center justify-center gap-1 transition-colors"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Customize
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Meals List */}
         <Card className="shadow-card">
           <CardHeader className="flex flex-row items-center justify-between">
@@ -690,7 +791,7 @@ const Meals = () => {
                           </div>
                         </div>
                       </div>
-                      <div className="flex gap-1 ml-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex gap-1 ml-2 opacity-80 group-hover:opacity-100 transition-opacity">
                         <Button
                           variant="ghost"
                           size="icon"

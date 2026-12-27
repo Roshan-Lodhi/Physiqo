@@ -85,6 +85,42 @@ export interface GoalRecord {
   weekly_workouts: number | null;
 }
 
+export interface DashboardStreakRecord {
+  overallStreakDays: number;
+  calorieStreakDays: number;
+  waterStreakDays: number;
+  workoutStreakDays: number;
+  consistencyScore: number;
+  activeDaysLast7: number;
+  calorieTarget: number;
+  waterTarget: number;
+  weeklyWorkoutTarget: number;
+  todayStatus: {
+    caloriesLogged: number;
+    calorieGoalMet: boolean;
+    mealLogged: boolean;
+    waterLoggedMl: number;
+    waterGoalMet: boolean;
+    waterLogged: boolean;
+    workoutsLogged: number;
+    workoutLogged: boolean;
+  };
+}
+
+export interface WeightLogRecord {
+  id: string;
+  date: string;
+  weight: number;
+  notes?: string | null;
+}
+
+export interface WeightLogResponse {
+  entry: WeightLogRecord;
+  currentWeight: number;
+  tdee: number;
+  goal: GoalRecord | null;
+}
+
 export function normalizeMeal(raw: Record<string, unknown>): MealRecord {
   return {
     id: getDocumentId(raw),
@@ -350,5 +386,44 @@ export const goalsApi = {
       ? await apiClient.put(`/goals/${existingId}`, payload)
       : await apiClient.post("/goals", payload);
     return normalizeGoal(data as Record<string, unknown>);
+  },
+};
+
+export const dashboardApi = {
+  getStreak: async (date?: string): Promise<DashboardStreakRecord> => {
+    const { data } = await apiClient.get("/dashboard/streak", {
+      params: date ? { date } : undefined,
+    });
+    return data as DashboardStreakRecord;
+  },
+};
+
+export const weightsApi = {
+  list: async (): Promise<WeightLogRecord[]> => {
+    const { data } = await apiClient.get("/weights");
+    return extractArray<Record<string, unknown>>(data).map((raw) => ({
+      id: getDocumentId(raw),
+      date: String(raw.date || getLocalDateString()),
+      weight: Number(raw.weight || 0),
+      notes: raw.notes ? String(raw.notes) : null,
+    }));
+  },
+  create: async (payload: { date: string; weight: number; notes?: string }): Promise<WeightLogResponse> => {
+    const { data } = await apiClient.post("/weights", payload);
+    const rawEntry = (data?.entry || data) as Record<string, unknown>;
+    return {
+      entry: {
+        id: getDocumentId(rawEntry),
+        date: String(rawEntry.date || payload.date),
+        weight: Number(rawEntry.weight || payload.weight),
+        notes: rawEntry.notes ? String(rawEntry.notes) : null,
+      },
+      currentWeight: Number(data?.currentWeight ?? payload.weight),
+      tdee: Number(data?.tdee ?? 0),
+      goal: data?.goal ? normalizeGoal(data.goal as Record<string, unknown>) : null,
+    };
+  },
+  remove: async (id: string) => {
+    await apiClient.delete(`/weights/${id}`);
   },
 };

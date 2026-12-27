@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface SharedWorkoutRepository extends MongoRepository<SharedWorkout, String> {
     List<SharedWorkout> findAllByOrderByCreatedAtDesc();
+    void deleteByWorkoutId(String workoutId);
 }

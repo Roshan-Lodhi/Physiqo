@@ -15,3 +15,6 @@ spring:
 jwt:
   secret: ${JWT_SECRET:physiqo-dev-super-secret-jwt-key-2026-change-in-prod}
   expiration-ms: ${JWT_EXPIRATION_MS:604800000}
+
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174}

@@ -87,7 +87,8 @@ const Profile = () => {
     try {
       const updated = await profileApi.uploadAvatar(file);
       if (updated.profile_image_url) {
-        setProfileImageUrl(`${updated.profile_image_url}?t=${Date.now()}`);
+        const url = updated.profile_image_url;
+        setProfileImageUrl(url.startsWith("data:") ? url : `${url}?t=${Date.now()}`);
       }
       toast({
         title: "Success",

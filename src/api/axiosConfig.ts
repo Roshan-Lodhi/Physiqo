@@ -1,5 +1,15 @@
+const envApiBaseUrl = (import.meta.env.VITE_API_BASE_URL || "")
+  .trim()
+  .replace(/\/+$/, "");
+
+const isLocalHost =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1");
+
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
+  envApiBaseUrl ||
+  (import.meta.env.DEV || isLocalHost ? "http://localhost:8080/api" : "/api");
 
 export const TOKEN_STORAGE_KEY = "physiqo_token";
 export const USER_STORAGE_KEY = "physiqo_user";
@@ -204,9 +214,12 @@ const PUBLIC_PATHS = ["/", "/auth"];
 function buildUrl(path: string, params?: ApiRequestConfig["params"]): string {
   const normalizedBase = API_BASE_URL.replace(/\/+$/, "");
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const url = path.startsWith("http://") || path.startsWith("https://")
-    ? new URL(path)
-    : new URL(`${normalizedBase}${normalizedPath}`);
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "http://localhost:5173";
+  const url =
+    path.startsWith("http://") || path.startsWith("https://")
+      ? new URL(path)
+      : new URL(`${normalizedBase}${normalizedPath}`, origin);
 
   if (params) {
     for (const [key, value] of Object.entries(params)) {

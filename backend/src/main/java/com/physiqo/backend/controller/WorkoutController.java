@@ -3,6 +3,7 @@ package com.physiqo.backend.controller;
 import com.physiqo.backend.exception.ApiExceptions.BadRequestException;
 import com.physiqo.backend.exception.ApiExceptions.ResourceNotFoundException;
 import com.physiqo.backend.model.Workout;
+import com.physiqo.backend.repository.SharedWorkoutRepository;
 import com.physiqo.backend.repository.WorkoutRepository;
 import com.physiqo.backend.security.SecurityUtils;
 import org.springframework.http.HttpStatus;
@@ -18,9 +19,14 @@ import java.util.List;
 public class WorkoutController {
 
     private final WorkoutRepository workoutRepository;
+    private final SharedWorkoutRepository sharedWorkoutRepository;
 
-    public WorkoutController(WorkoutRepository workoutRepository) {
+    public WorkoutController(
+            WorkoutRepository workoutRepository,
+            SharedWorkoutRepository sharedWorkoutRepository
+    ) {
         this.workoutRepository = workoutRepository;
+        this.sharedWorkoutRepository = sharedWorkoutRepository;
     }
 
     @GetMapping
@@ -68,6 +74,7 @@ public class WorkoutController {
         String userId = SecurityUtils.getCurrentUserId();
         Workout existing = workoutRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Workout not found"));
+        sharedWorkoutRepository.deleteByWorkoutId(id);
         workoutRepository.delete(existing);
         return ResponseEntity.noContent().build();
     }
