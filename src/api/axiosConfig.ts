@@ -3,7 +3,11 @@
  * (preventing both missing `/api` and duplicate `/api/api`).
  */
 export function normalizeApiBaseUrl(rawUrl?: string): string {
-  const trimmed = (rawUrl || "").trim().replace(/\/+$/, "");
+  const trimmed = (rawUrl || "")
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .trim()
+    .replace(/\/+$/, "");
   if (!trimmed) {
     const isLocalHost =
       typeof window !== "undefined" &&

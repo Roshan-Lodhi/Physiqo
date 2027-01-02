@@ -18,3 +18,15 @@ jwt:
 
 cors:
   allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174,https://physiqo-co.vercel.app,https://physiqo-roshanlodhi06.vercel.app,https://physiqo-git-main-roshanlodhi06.vercel.app}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  data:
+    mongodb:
+      uri: ${MONGODB_URI}
+
+jwt:
+  secret: ${JWT_SECRET}
