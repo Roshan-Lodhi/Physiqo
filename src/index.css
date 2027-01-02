@@ -8,34 +8,34 @@ All colors MUST be HSL.
 
 @layer base {
   :root {
-    /* Matte Black Dark Theme - Clean & Consistent */
-    --background: 0 0% 6%;
+    /* Matte Black Dark Theme - Command Center Monochrome */
+    --background: 0 0% 4%;
     --foreground: 0 0% 93%;
 
-    --card: 0 0% 10%;
+    --card: 0 0% 8%;
     --card-foreground: 0 0% 93%;
 
-    --popover: 0 0% 10%;
+    --popover: 0 0% 8%;
     --popover-foreground: 0 0% 93%;
 
     --primary: 0 0% 100%;
-    --primary-foreground: 0 0% 6%;
+    --primary-foreground: 0 0% 4%;
     --primary-glow: 0 0% 80%;
 
-    --secondary: 0 0% 15%;
+    --secondary: 0 0% 12%;
     --secondary-foreground: 0 0% 93%;
 
-    --muted: 0 0% 12%;
-    --muted-foreground: 0 0% 60%;
+    --muted: 0 0% 10%;
+    --muted-foreground: 0 0% 58%;
 
-    --accent: 0 0% 15%;
+    --accent: 0 0% 14%;
     --accent-foreground: 0 0% 93%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 0 0% 18%;
-    --input: 0 0% 18%;
+    --border: 0 0% 12%;
+    --input: 0 0% 12%;
     --ring: 0 0% 40%;
 
     --radius: 0.75rem;

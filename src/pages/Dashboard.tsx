@@ -1,44 +1,62 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { Badge } from "@/components/ui/badge";
-import { Dumbbell, TrendingUp, Target, Plus, Droplets, Moon, Flame, Award, CheckCircle2, Circle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Link } from "react-router-dom";
-import { useToast } from "@/hooks/use-toast";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Progress } from "@/components/ui/progress";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
+  Flame,
+  Scale,
+  Trophy,
+  Ruler,
+  Plus,
+  Download,
+  FileText,
+  ArrowUpRight,
+  ArrowDownRight,
+  Minus,
+  Check,
+  Loader2,
+  Activity,
+} from "lucide-react";
+import {
+  BodyMeasurementRecord,
   dashboardApi,
   DashboardStreakRecord,
+  exportApi,
+  GoalRecord,
+  goalsApi,
+  MealRecord,
   mealsApi,
+  measurementsApi,
+  PrDashboardResponse,
+  ProfileRecord,
   profileApi,
-  sleepApi,
-  waterApi,
+  prsApi,
+  WeightLogRecord,
+  weightsApi,
+  WorkoutRecord,
   workoutsApi,
 } from "@/api/physiqoApi";
-import { getLocalDateString, safeParseDate } from "@/lib/mongoUtils";
-
-function computeSleepHours(sleepStart?: string | null, sleepEnd?: string | null): number {
-  if (!sleepStart || !sleepEnd) return 0;
-
-  const isoStart = safeParseDate(sleepStart);
-  const isoEnd = safeParseDate(sleepEnd);
-  if (isoStart && isoEnd) {
-    let diff = (isoEnd.getTime() - isoStart.getTime()) / (1000 * 60 * 60);
-    if (diff < 0) diff += 24;
-    return Math.max(0, diff);
-  }
-
-  const start = safeParseDate(`2000-01-01T${sleepStart}`);
-  const end = safeParseDate(`2000-01-01T${sleepEnd}`);
-  if (start && end) {
-    let diff = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
-    if (diff < 0) diff += 24;
-    return Math.max(0, diff);
-  }
-
-  return 0;
-}
+import { getApiErrorMessage } from "@/api/axiosConfig";
+import { getLocalDateString } from "@/lib/mongoUtils";
+import { INDIAN_DIET_PRESETS, IndianDietPreset } from "@/lib/nutritionPresets";
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts";
 
 const DEFAULT_STREAK: DashboardStreakRecord = {
   overallStreakDays: 0,
@@ -62,328 +80,1056 @@ const DEFAULT_STREAK: DashboardStreakRecord = {
   },
 };
 
-const Dashboard = () => {
-  const [stats, setStats] = useState({
-    todayCalories: 0,
-    todayWorkouts: 0,
-    weeklyWorkouts: 0,
-    currentWeight: null as number | null,
-    waterIntake: 0,
-    sleepHours: 0,
-  });
-  const [streak, setStreak] = useState<DashboardStreakRecord>(DEFAULT_STREAK);
-  const [loading, setLoading] = useState(true);
-  const { toast } = useToast();
+const ACTIVITY_MULTIPLIERS: Record<string, number> = {
+  sedentary: 1.2,
+  light: 1.375,
+  moderate: 1.55,
+  active: 1.725,
+  veryActive: 1.9,
+  very_active: 1.9,
+};
 
-  useEffect(() => {
-    loadDashboardData();
-  }, []);
+function computeTdeeForWeight(weightKg: number, profile: ProfileRecord | null): number {
+  const height = profile?.height && profile.height > 0 ? profile.height : 170;
+  const age = profile?.age && profile.age > 0 ? profile.age : 25;
+  const gender = (profile?.gender || "male").toLowerCase();
+  const activity = profile?.activity_level || "moderate";
+  const bmr =
+    gender === "female"
+      ? 10 * weightKg + 6.25 * height - 5 * age - 161
+      : 10 * weightKg + 6.25 * height - 5 * age + 5;
+  return Math.round(bmr * (ACTIVITY_MULTIPLIERS[activity] || 1.55));
+}
+
+const MACRO_COLORS = ["#FAFAFA", "#A3A3A3", "#525252"];
+
+const Dashboard = () => {
+  const [loading, setLoading] = useState(true);
+  const [meals, setMeals] = useState<MealRecord[]>([]);
+  const [workouts, setWorkouts] = useState<WorkoutRecord[]>([]);
+  const [profile, setProfile] = useState<ProfileRecord | null>(null);
+  const [goal, setGoal] = useState<GoalRecord | null>(null);
+  const [streak, setStreak] = useState<DashboardStreakRecord>(DEFAULT_STREAK);
+  const [weights, setWeights] = useState<WeightLogRecord[]>([]);
+  const [measurements, setMeasurements] = useState<BodyMeasurementRecord[]>([]);
+  const [prDashboard, setPrDashboard] = useState<PrDashboardResponse | null>(null);
+
+  const [trendRange, setTrendRange] = useState<"7d" | "30d" | "90d">("30d");
+  const [quickAddingPreset, setQuickAddingPreset] = useState<string | null>(null);
+  const [exportingFormat, setExportingFormat] = useState<"csv" | "pdf" | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Quick-add Modals
+  const [mealModalOpen, setMealModalOpen] = useState(false);
+  const [savingMeal, setSavingMeal] = useState(false);
+  const [mealForm, setMealForm] = useState({
+    name: "",
+    meal_type: "lunch",
+    calories: "",
+    protein: "",
+    carbs: "",
+    fats: "",
+  });
+
+  const [workoutModalOpen, setWorkoutModalOpen] = useState(false);
+  const [savingWorkout, setSavingWorkout] = useState(false);
+  const [workoutForm, setWorkoutForm] = useState({
+    name: "Push Day",
+    workout_type: "strength",
+    duration: "45",
+    calories_burned: "320",
+    difficulty: "moderate",
+    exerciseName: "Bench Press",
+    weight: "60",
+    reps: "10",
+    setsCount: "3",
+  });
 
   const loadDashboardData = async () => {
+    const today = getLocalDateString();
     try {
-      const now = new Date();
-      const today = getLocalDateString(now);
-      const weekAgoDate = new Date(now);
-      weekAgoDate.setDate(weekAgoDate.getDate() - 7);
-      const weekAgo = getLocalDateString(weekAgoDate);
-
-      const [mealsRes, workoutsRes, profileRes, waterRes, sleepRes, streakRes] =
+      const [mealsRes, workoutsRes, profileRes, goalRes, streakRes, weightsRes, measRes, prsRes] =
         await Promise.allSettled([
           mealsApi.list(),
           workoutsApi.list(),
           profileApi.get(),
-          waterApi.list(today),
-          sleepApi.list(),
+          goalsApi.get(),
           dashboardApi.getStreak(today),
+          weightsApi.list(),
+          measurementsApi.list("all"),
+          prsApi.list(),
         ]);
 
-      const meals = mealsRes.status === "fulfilled" ? mealsRes.value : [];
-      const workouts = workoutsRes.status === "fulfilled" ? workoutsRes.value : [];
-      const profile = profileRes.status === "fulfilled" ? profileRes.value : null;
-      const waterLogs = waterRes.status === "fulfilled" ? waterRes.value : [];
-      const sleepLogs = sleepRes.status === "fulfilled" ? sleepRes.value : [];
-
-      if (streakRes.status === "fulfilled" && streakRes.value) {
-        setStreak(streakRes.value);
-      }
-
-      const totalCalories = meals
-        .filter((m) => m.date === today)
-        .reduce((sum, meal) => sum + (meal.calories || 0), 0);
-
-      const todayWorkouts = workouts.filter((w) => w.date === today).length;
-      const weeklyWorkouts = workouts.filter((w) => w.date >= weekAgo).length;
-
-      const totalWater = waterLogs
-        .filter((w) => w.date === today)
-        .reduce((sum, w) => sum + (w.amount_ml || 0), 0);
-
-      const todaySleep = sleepLogs.find((s) => s.date === today);
-      const sleepHours = computeSleepHours(todaySleep?.sleep_start, todaySleep?.sleep_end);
-
-      setStats({
-        todayCalories: totalCalories,
-        todayWorkouts,
-        weeklyWorkouts,
-        currentWeight: profile?.current_weight ?? null,
-        waterIntake: Math.round((totalWater / 1000) * 10) / 10,
-        sleepHours: Math.round(sleepHours * 10) / 10,
-      });
-
-      const allFailed = [mealsRes, workoutsRes, profileRes, waterRes, sleepRes].every(
-        (r) => r.status === "rejected"
-      );
-      if (allFailed) {
-        toast({
-          title: "Backend Unavailable",
-          description: "Unable to load dashboard metrics from the API.",
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      console.error("Error loading dashboard:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load dashboard data",
-        variant: "destructive",
-      });
+      if (mealsRes.status === "fulfilled") setMeals(mealsRes.value);
+      if (workoutsRes.status === "fulfilled") setWorkouts(workoutsRes.value);
+      if (profileRes.status === "fulfilled") setProfile(profileRes.value);
+      if (goalRes.status === "fulfilled") setGoal(goalRes.value);
+      if (streakRes.status === "fulfilled" && streakRes.value) setStreak(streakRes.value);
+      if (weightsRes.status === "fulfilled") setWeights(weightsRes.value);
+      if (measRes.status === "fulfilled") setMeasurements(measRes.value.entries);
+      if (prsRes.status === "fulfilled") setPrDashboard(prsRes.value);
+    } catch (err) {
+      setErrorMessage(getApiErrorMessage(err));
     } finally {
       setLoading(false);
     }
   };
 
-  const statCards = [
-    {
-      title: "Calories Today",
-      value: stats.todayCalories,
-      icon: Flame,
-      unit: "kcal",
-      iconColor: "text-foreground",
-    },
-    {
-      title: "Today's Workouts",
-      value: stats.todayWorkouts,
-      icon: Dumbbell,
-      unit: "sessions",
-      iconColor: "text-foreground",
-    },
-    {
-      title: "Weekly Progress",
-      value: stats.weeklyWorkouts,
-      icon: TrendingUp,
-      unit: "workouts",
-      iconColor: "text-foreground",
-    },
-    {
-      title: "Current Weight",
-      value: stats.currentWeight ?? "--",
-      icon: Target,
-      unit: "kg",
-      iconColor: "text-foreground",
-    },
-    {
-      title: "Water Intake",
-      value: stats.waterIntake,
-      icon: Droplets,
-      unit: "L",
-      iconColor: "text-foreground",
-    },
-    {
-      title: "Sleep",
-      value: stats.sleepHours,
-      icon: Moon,
-      unit: "hrs",
-      iconColor: "text-foreground",
-    },
-  ];
+  useEffect(() => {
+    loadDashboardData();
+  }, []);
+
+  const today = getLocalDateString();
+
+  const todayNutrition = useMemo(() => {
+    const todayMeals = meals.filter((m) => m.date === today);
+    return {
+      calories: todayMeals.reduce((s, m) => s + (m.calories || 0), 0),
+      protein: todayMeals.reduce((s, m) => s + (m.protein || 0), 0),
+      carbs: todayMeals.reduce((s, m) => s + (m.carbs || 0), 0),
+      fats: todayMeals.reduce((s, m) => s + (m.fats || 0), 0),
+      count: todayMeals.length,
+    };
+  }, [meals, today]);
+
+  const calorieTarget = goal?.target_calories || streak.calorieTarget || 2000;
+  const proteinTarget = goal?.target_protein || 150;
+  const caloriePct = Math.min(100, Math.round((todayNutrition.calories / Math.max(1, calorieTarget)) * 100));
+  const proteinPct = Math.min(100, Math.round((todayNutrition.protein / Math.max(1, proteinTarget)) * 100));
+
+  // Combine Weight Logs + Body Measurement weights sorted ascending by date
+  const combinedWeightHistory = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const w of weights) {
+      if (w.date && w.weight > 0) map.set(w.date, Math.round(w.weight * 100) / 100);
+    }
+    const measAsc = [...measurements].sort((a, b) => a.date.localeCompare(b.date));
+    for (const m of measAsc) {
+      if (m.date && m.weightKg != null && m.weightKg > 0) {
+        map.set(m.date, Math.round(m.weightKg * 100) / 100);
+      }
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, weightKg]) => ({
+        date,
+        weightKg,
+        tdee: computeTdeeForWeight(weightKg, profile),
+      }));
+  }, [weights, measurements, profile]);
+
+  const trendChartData = useMemo(() => {
+    const daysBack = trendRange === "7d" ? 6 : trendRange === "30d" ? 29 : 89;
+    const cutoff = getLocalDateString(new Date(Date.now() - daysBack * 86400000));
+    return combinedWeightHistory.filter((pt) => pt.date >= cutoff);
+  }, [combinedWeightHistory, trendRange]);
+
+  const latestWeight =
+    combinedWeightHistory.length > 0
+      ? combinedWeightHistory[combinedWeightHistory.length - 1].weightKg
+      : profile?.current_weight ?? null;
+
+  const weightDelta =
+    trendChartData.length >= 2
+      ? Math.round((trendChartData[trendChartData.length - 1].weightKg - trendChartData[0].weightKg) * 100) / 100
+      : null;
+
+  const currentTdee = latestWeight ? computeTdeeForWeight(latestWeight, profile) : null;
+
+  const macroRingData = useMemo(() => {
+    const totalGrams = todayNutrition.protein + todayNutrition.carbs + todayNutrition.fats;
+    if (totalGrams === 0) {
+      return [{ name: "Empty", value: 1 }];
+    }
+    return [
+      { name: "Protein", value: todayNutrition.protein },
+      { name: "Carbs", value: todayNutrition.carbs },
+      { name: "Fats", value: todayNutrition.fats },
+    ];
+  }, [todayNutrition]);
+
+  const latestMeasurement = measurements[0] || null;
+  const previousMeasurement = measurements[1] || null;
+
+  const recentLogs = useMemo(() => {
+    const items: Array<{ id: string; kind: "Meal" | "Workout"; title: string; meta: string; date: string }> = [];
+    for (const m of meals.slice(0, 6)) {
+      items.push({
+        id: `m-${m.id}`,
+        kind: "Meal",
+        title: m.name,
+        meta: `${m.calories} kcal • P:${m.protein}g`,
+        date: m.date,
+      });
+    }
+    for (const w of workouts.slice(0, 6)) {
+      items.push({
+        id: `w-${w.id}`,
+        kind: "Workout",
+        title: w.name,
+        meta: `${w.duration} min • ${w.calories_burned} kcal`,
+        date: w.date,
+      });
+    }
+    return items.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  }, [meals, workouts]);
+
+  const handleQuickPreset = async (preset: IndianDietPreset) => {
+    if (quickAddingPreset) return;
+    setQuickAddingPreset(preset.name);
+    setErrorMessage(null);
+    try {
+      await mealsApi.create({
+        date: today,
+        mealType: preset.meal_type,
+        meal_type: preset.meal_type,
+        name: `${preset.name} (${preset.serving})`,
+        calories: preset.calories,
+        protein: preset.protein,
+        carbs: preset.carbs,
+        fats: preset.fats,
+      });
+      setStatusMessage(`Logged ${preset.name} (+${preset.calories} kcal, +${preset.protein}g P).`);
+      await loadDashboardData();
+    } catch (err) {
+      setErrorMessage(getApiErrorMessage(err));
+    } finally {
+      setQuickAddingPreset(null);
+    }
+  };
+
+  const handleCreateQuickMeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingMeal || !mealForm.name.trim()) return;
+    setSavingMeal(true);
+    setErrorMessage(null);
+    try {
+      await mealsApi.create({
+        date: today,
+        mealType: mealForm.meal_type,
+        meal_type: mealForm.meal_type,
+        name: mealForm.name.trim(),
+        calories: Number(mealForm.calories) || 0,
+        protein: Number(mealForm.protein) || 0,
+        carbs: Number(mealForm.carbs) || 0,
+        fats: Number(mealForm.fats) || 0,
+      });
+      setStatusMessage(`Logged meal "${mealForm.name.trim()}".`);
+      setMealForm({ name: "", meal_type: "lunch", calories: "", protein: "", carbs: "", fats: "" });
+      setMealModalOpen(false);
+      await loadDashboardData();
+    } catch (err) {
+      setErrorMessage(getApiErrorMessage(err));
+    } finally {
+      setSavingMeal(false);
+    }
+  };
+
+  const handleCreateQuickWorkout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingWorkout || !workoutForm.name.trim()) return;
+    setSavingWorkout(true);
+    setErrorMessage(null);
+    try {
+      const setsNum = Math.max(1, Number(workoutForm.setsCount) || 3);
+      const weightNum = Number(workoutForm.weight) || 0;
+      const repsNum = Number(workoutForm.reps) || 10;
+
+      const exercises = workoutForm.exerciseName.trim()
+        ? [
+            {
+              name: workoutForm.exerciseName.trim(),
+              category: workoutForm.workout_type,
+              sets: Array.from({ length: setsNum }, (_, idx) => ({
+                setNumber: idx + 1,
+                weight: weightNum,
+                reps: repsNum,
+                restSeconds: 60,
+                completed: true,
+              })),
+            },
+          ]
+        : [];
+
+      const dur = Number(workoutForm.duration) || 45;
+      await workoutsApi.create({
+        date: today,
+        workoutType: workoutForm.workout_type,
+        workout_type: workoutForm.workout_type,
+        name: workoutForm.name.trim(),
+        workoutName: workoutForm.name.trim(),
+        duration: dur,
+        durationSeconds: dur * 60,
+        caloriesBurned: Number(workoutForm.calories_burned) || 250,
+        calories_burned: Number(workoutForm.calories_burned) || 250,
+        difficulty: workoutForm.difficulty,
+        exercises,
+      });
+      setStatusMessage(`Logged workout "${workoutForm.name.trim()}".`);
+      setWorkoutModalOpen(false);
+      await loadDashboardData();
+    } catch (err) {
+      setErrorMessage(getApiErrorMessage(err));
+    } finally {
+      setSavingWorkout(false);
+    }
+  };
+
+  const handleExport = async (format: "csv" | "pdf" = "csv") => {
+    if (exportingFormat) return;
+    setExportingFormat(format);
+    setErrorMessage(null);
+    try {
+      const filename = await exportApi.downloadFile(format, "all");
+      setStatusMessage(`Exported ${filename}.`);
+    } catch (err) {
+      setErrorMessage(getApiErrorMessage(err));
+    } finally {
+      setExportingFormat(null);
+    }
+  };
 
   return (
-    <DashboardLayout>
-      <div className="space-y-8 animate-fade-in">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-4xl font-bold text-foreground">Dashboard</h1>
-          <p className="text-muted-foreground mt-1">
-            Track your fitness journey at a glance
-          </p>
+    <DashboardLayout
+      title="Command Center"
+      streakDays={streak.overallStreakDays}
+      onQuickAddMeal={() => setMealModalOpen(true)}
+      onQuickAddWorkout={() => setWorkoutModalOpen(true)}
+      onExportData={() => handleExport("csv")}
+      exporting={exportingFormat !== null}
+    >
+      <div className="space-y-4 animate-fade-in">
+        {/* Compact Mobile Sub-header (desktop title/date/export live in sticky top bar) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 md:hidden">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight">Command Center</h1>
+            <p className="text-xs text-muted-foreground tabular-nums">{today}</p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={exportingFormat !== null}
+              onClick={() => handleExport("csv")}
+              className="h-8 px-2.5 text-xs border-border bg-card"
+            >
+              <Download className="h-3.5 w-3.5 mr-1" />
+              CSV
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={exportingFormat !== null}
+              onClick={() => handleExport("pdf")}
+              className="h-8 px-2.5 text-xs border-border bg-card"
+            >
+              <FileText className="h-3.5 w-3.5 mr-1" />
+              PDF
+            </Button>
+          </div>
         </div>
 
-        {/* Stats Grid */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {statCards.map((stat, index) => {
-            const Icon = stat.icon;
-            return (
-              <Card
-                key={index}
-                className="border-border bg-card shadow-card hover:shadow-elevated transition-all duration-300 group"
-                style={{ animationDelay: `${index * 50}ms` }}
-              >
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">
-                    {stat.title}
-                  </CardTitle>
-                  <div
-                    className={`p-2 rounded-lg bg-secondary ${stat.iconColor} group-hover:scale-110 transition-transform`}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold text-foreground">
-                    {loading ? (
-                      <span className="inline-block w-16 h-8 bg-muted animate-pulse rounded" />
-                    ) : (
-                      <>
-                        {stat.value}
-                        <span className="text-sm font-normal text-muted-foreground ml-2">
-                          {stat.unit}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+        {/* Inline Monochrome Status & Error Notices */}
+        {statusMessage && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3.5 py-2 text-xs text-foreground"
+          >
+            <span className="flex items-center gap-2">
+              <Check className="h-3.5 w-3.5 shrink-0" />
+              {statusMessage}
+            </span>
+            <button type="button" onClick={() => setStatusMessage(null)} className="text-muted-foreground hover:text-foreground">
+              Dismiss
+            </button>
+          </div>
+        )}
 
-        {/* Smart Streak & Consistency Score */}
-        <Card className="border-primary/25 bg-gradient-to-br from-primary/5 via-card to-card shadow-card">
-          <CardHeader className="pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-foreground">
-                  <Award className="h-5 w-5 text-primary" />
-                  Smart Streak & Consistency Score
-                </CardTitle>
-                <CardDescription>
-                  7-day tracking consistency across meals, hydration, and workouts
-                </CardDescription>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="secondary" className="text-sm font-bold px-3 py-1">
-                  🔥 {streak.overallStreakDays}d Streak
-                </Badge>
-                <Badge className="text-sm font-bold px-3 py-1 bg-primary text-primary-foreground">
-                  {streak.consistencyScore}% Consistency
-                </Badge>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>7-Day Consistency ({streak.activeDaysLast7}/7 active days)</span>
-                <span className="font-semibold text-foreground">{streak.consistencyScore}%</span>
-              </div>
-              <Progress value={streak.consistencyScore} className="h-2.5" />
-            </div>
+        {errorMessage && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 rounded-lg border border-destructive/50 bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+          >
+            <span>{errorMessage}</span>
+            <button type="button" onClick={() => setErrorMessage(null)} className="underline">
+              Dismiss
+            </button>
+          </div>
+        )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 rounded-lg border border-border/60 bg-background/60 flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-muted-foreground">Nutrition Streak</p>
-                  <p className="text-lg font-bold">{streak.calorieStreakDays}d</p>
-                  <p className="text-xs text-muted-foreground">
-                    {streak.todayStatus.caloriesLogged} / {streak.calorieTarget} kcal
-                  </p>
-                </div>
-                {streak.todayStatus.mealLogged ? (
-                  <CheckCircle2 className="h-5 w-5 text-primary shrink-0" />
-                ) : (
-                  <Circle className="h-5 w-5 text-muted-foreground/40 shrink-0" />
-                )}
-              </div>
-
-              <div className="p-3 rounded-lg border border-border/60 bg-background/60 flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-muted-foreground">Hydration Streak</p>
-                  <p className="text-lg font-bold">{streak.waterStreakDays}d</p>
-                  <p className="text-xs text-muted-foreground">
-                    {streak.todayStatus.waterLoggedMl} / {streak.waterTarget} ml
-                  </p>
-                </div>
-                {streak.todayStatus.waterLogged ? (
-                  <CheckCircle2 className="h-5 w-5 text-blue-500 shrink-0" />
-                ) : (
-                  <Circle className="h-5 w-5 text-muted-foreground/40 shrink-0" />
-                )}
-              </div>
-
-              <div className="p-3 rounded-lg border border-border/60 bg-background/60 flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-muted-foreground">Workout Streak</p>
-                  <p className="text-lg font-bold">{streak.workoutStreakDays}d</p>
-                  <p className="text-xs text-muted-foreground">
-                    {streak.todayStatus.workoutsLogged} logged today
-                  </p>
-                </div>
-                {streak.todayStatus.workoutLogged ? (
-                  <CheckCircle2 className="h-5 w-5 text-orange-500 shrink-0" />
-                ) : (
-                  <Circle className="h-5 w-5 text-muted-foreground/40 shrink-0" />
-                )}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Quick Actions */}
-        <Card className="border-border/50 bg-card/50 backdrop-blur-sm shadow-card">
-          <CardHeader>
-            <CardTitle className="text-foreground">Quick Actions</CardTitle>
-            <CardDescription>Start tracking your fitness activities</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-3">
-            <Link to="/meals">
-              <Button className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90">
-                <Plus className="h-4 w-4" />
-                Log Meal
-              </Button>
-            </Link>
-            <Link to="/workouts">
-              <Button className="gap-2 bg-secondary text-secondary-foreground hover:bg-secondary/80">
-                <Dumbbell className="h-4 w-4" />
-                Log Workout
-              </Button>
-            </Link>
-            <Link to="/water">
-              <Button className="gap-2 bg-secondary text-secondary-foreground hover:bg-secondary/80">
-                <Droplets className="h-4 w-4" />
-                Log Water
-              </Button>
-            </Link>
-            <Link to="/profile">
-              <Button className="gap-2 bg-secondary text-secondary-foreground hover:bg-secondary/80">
-                <Target className="h-4 w-4" />
-                Set Goals
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
-
-        {/* Welcome Card for New Users */}
-        {!loading && stats.todayCalories === 0 && stats.todayWorkouts === 0 && (
-          <Card className="border-2 border-border bg-card shadow-card">
-            <CardHeader>
-              <CardTitle className="text-foreground">Welcome to PHYSIQO! 🎉</CardTitle>
-              <CardDescription className="text-muted-foreground">
-                Get started by logging your first meal or workout, and set up your fitness goals in your profile.
-              </CardDescription>
+        {/* ROW 1: 4-Column KPI Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          {/* KPI 1: Calories vs Target */}
+          <Card className="border-border bg-card">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Calories vs Target
+              </CardTitle>
+              <Flame className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-3">
-                <Link to="/profile">
-                  <Button className="bg-primary text-primary-foreground hover:bg-primary/90">
-                    Complete Your Profile
-                  </Button>
-                </Link>
-                <Link to="/meals">
-                  <Button variant="outline">Log First Meal</Button>
-                </Link>
+            <CardContent className="space-y-2 tabular-nums">
+              <div className="flex items-baseline justify-between">
+                <span className="text-2xl font-bold">
+                  {loading ? "--" : todayNutrition.calories}
+                </span>
+                <span className="text-xs text-muted-foreground">/ {calorieTarget} kcal</span>
+              </div>
+              <Progress value={caloriePct} className="h-1.5" />
+              <p className="text-[11px] text-muted-foreground">
+                {calorieTarget - todayNutrition.calories >= 0
+                  ? `${calorieTarget - todayNutrition.calories} kcal remaining`
+                  : `${todayNutrition.calories - calorieTarget} kcal over target`}
+              </p>
+            </CardContent>
+          </Card>
+
+          {/* KPI 2: Protein */}
+          <Card className="border-border bg-card">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Protein Intake
+              </CardTitle>
+              <Activity className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent className="space-y-2 tabular-nums">
+              <div className="flex items-baseline justify-between">
+                <span className="text-2xl font-bold">
+                  {loading ? "--" : `${todayNutrition.protein}g`}
+                </span>
+                <span className="text-xs text-muted-foreground">/ {proteinTarget}g target</span>
+              </div>
+              <Progress value={proteinPct} className="h-1.5" />
+              <p className="text-[11px] text-muted-foreground">{proteinPct}% of daily target</p>
+            </CardContent>
+          </Card>
+
+          {/* KPI 3: Streak & Consistency */}
+          <Card className="border-border bg-card">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Consistency Streak
+              </CardTitle>
+              <span className="text-xs font-semibold tabular-nums text-foreground">
+                {streak.consistencyScore}%
+              </span>
+            </CardHeader>
+            <CardContent className="space-y-2 tabular-nums">
+              <div className="flex items-baseline justify-between">
+                <span className="text-2xl font-bold">{streak.overallStreakDays}d</span>
+                <span className="text-xs text-muted-foreground">{streak.activeDaysLast7}/7 active days</span>
+              </div>
+              <Progress value={streak.consistencyScore} className="h-1.5" />
+              <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                <span className={streak.todayStatus.mealLogged ? "text-foreground font-medium" : ""}>
+                  {streak.todayStatus.mealLogged ? "●" : "○"} Meal
+                </span>
+                <span className={streak.todayStatus.waterLogged ? "text-foreground font-medium" : ""}>
+                  {streak.todayStatus.waterLogged ? "●" : "○"} Water
+                </span>
+                <span className={streak.todayStatus.workoutLogged ? "text-foreground font-medium" : ""}>
+                  {streak.todayStatus.workoutLogged ? "●" : "○"} Workout
+                </span>
               </div>
             </CardContent>
           </Card>
-        )}
+
+          {/* KPI 4: Weight & TDEE Delta */}
+          <Card className="border-border bg-card">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Weight & TDEE Delta
+              </CardTitle>
+              <Scale className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent className="space-y-2 tabular-nums">
+              <div className="flex items-baseline justify-between">
+                <span className="text-2xl font-bold">
+                  {loading ? "--" : latestWeight != null ? `${latestWeight} kg` : "--"}
+                </span>
+                {weightDelta !== null && (
+                  <span className="inline-flex items-center text-xs text-muted-foreground">
+                    {weightDelta > 0 ? (
+                      <ArrowUpRight className="h-3.5 w-3.5 mr-0.5" />
+                    ) : weightDelta < 0 ? (
+                      <ArrowDownRight className="h-3.5 w-3.5 mr-0.5" />
+                    ) : (
+                      <Minus className="h-3.5 w-3.5 mr-0.5" />
+                    )}
+                    {weightDelta > 0 ? `+${weightDelta}` : weightDelta} kg
+                  </span>
+                )}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                Est. TDEE:{" "}
+                <span className="text-foreground font-medium">
+                  {currentTdee != null ? `${currentTdee} kcal/d` : "--"}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {trendRange.toUpperCase()} window •{" "}
+                <Link to="/macros" className="underline hover:text-foreground">
+                  Recalculate
+                </Link>
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* ROW 2: 12-Col Bento (8-Col Weight/TDEE Chart + 4-Col Macro Ring & Indian Presets) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          {/* 8-Col Weight / TDEE Trend Chart */}
+          <Card className="lg:col-span-8 border-border bg-card min-w-0">
+            <CardHeader className="pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base font-semibold">Weight & TDEE Trend</CardTitle>
+                  <CardDescription className="text-xs">
+                    Body weight progression (kg) vs estimated daily expenditure (kcal)
+                  </CardDescription>
+                </div>
+                <div className="flex items-center rounded-md border border-border bg-background p-0.5">
+                  {(["7d", "30d", "90d"] as const).map((r) => (
+                    <Button
+                      key={r}
+                      type="button"
+                      size="sm"
+                      variant={trendRange === r ? "secondary" : "ghost"}
+                      onClick={() => setTrendRange(r)}
+                      className="h-7 px-2.5 text-xs uppercase tabular-nums"
+                    >
+                      {r}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {trendChartData.length >= 1 ? (
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={trendChartData}>
+                      <CartesianGrid stroke="#1F1F1F" strokeDasharray="3 3" />
+                      <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#737373" }} stroke="#1F1F1F" />
+                      <YAxis
+                        yAxisId="left"
+                        domain={["auto", "auto"]}
+                        tick={{ fontSize: 11, fill: "#A3A3A3" }}
+                        stroke="#1F1F1F"
+                      />
+                      <YAxis
+                        yAxisId="right"
+                        orientation="right"
+                        domain={["auto", "auto"]}
+                        tick={{ fontSize: 11, fill: "#737373" }}
+                        stroke="#1F1F1F"
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#141414",
+                          borderColor: "#1F1F1F",
+                          color: "#FAFAFA",
+                          fontSize: "12px",
+                        }}
+                      />
+                      <Line
+                        yAxisId="left"
+                        type="monotone"
+                        dataKey="weightKg"
+                        name="Weight (kg)"
+                        stroke="#FAFAFA"
+                        strokeWidth={2}
+                        dot={{ r: 3, fill: "#FAFAFA" }}
+                      />
+                      <Line
+                        yAxisId="right"
+                        type="monotone"
+                        dataKey="tdee"
+                        name="TDEE (kcal)"
+                        stroke="#737373"
+                        strokeWidth={1.75}
+                        strokeDasharray="4 4"
+                        dot={false}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="h-64 flex flex-col items-center justify-center border border-dashed border-border rounded-lg text-center px-4">
+                  <p className="text-sm text-muted-foreground">
+                    No weight entries recorded in the {trendRange.toUpperCase()} window.
+                  </p>
+                  <div className="flex gap-2 mt-3">
+                    <Link to="/macros">
+                      <Button size="sm" variant="outline" className="text-xs border-border">
+                        Log Weight
+                      </Button>
+                    </Link>
+                    <Link to="/measurements">
+                      <Button size="sm" variant="ghost" className="text-xs">
+                        Body Measurements
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* 4-Col Macro Ring + Indian Diet Quick-Add Chips */}
+          <Card className="lg:col-span-4 border-border bg-card min-w-0 flex flex-col justify-between">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-base font-semibold">Macros & Quick Add</CardTitle>
+                  <CardDescription className="text-xs">Today's macro split & 1-click Indian presets</CardDescription>
+                </div>
+                <Link to="/meals" className="text-xs text-muted-foreground hover:text-foreground underline">
+                  Full Log
+                </Link>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center gap-4">
+                <div className="relative h-28 w-28 shrink-0">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={macroRingData}
+                        dataKey="value"
+                        innerRadius={36}
+                        outerRadius={48}
+                        stroke="none"
+                        paddingAngle={todayNutrition.protein + todayNutrition.carbs + todayNutrition.fats > 0 ? 2 : 0}
+                      >
+                        {macroRingData.map((_, idx) => (
+                          <Cell
+                            key={idx}
+                            fill={
+                              todayNutrition.protein + todayNutrition.carbs + todayNutrition.fats > 0
+                                ? MACRO_COLORS[idx % MACRO_COLORS.length]
+                                : "#262626"
+                            }
+                          />
+                        ))}
+                      </Pie>
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none tabular-nums">
+                    <span className="text-sm font-bold">{todayNutrition.calories}</span>
+                    <span className="text-[10px] text-muted-foreground">kcal</span>
+                  </div>
+                </div>
+
+                <div className="flex-1 space-y-1.5 text-xs tabular-nums">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                      <span className="h-2 w-2 rounded-full bg-[#FAFAFA]" />
+                      Protein
+                    </span>
+                    <span className="font-semibold">{todayNutrition.protein}g</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                      <span className="h-2 w-2 rounded-full bg-[#A3A3A3]" />
+                      Carbs
+                    </span>
+                    <span className="font-semibold">{todayNutrition.carbs}g</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                      <span className="h-2 w-2 rounded-full bg-[#525252]" />
+                      Fats
+                    </span>
+                    <span className="font-semibold">{todayNutrition.fats}g</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-3 space-y-2">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  Indian Diet Quick-Add
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {INDIAN_DIET_PRESETS.map((preset) => (
+                    <Button
+                      key={preset.name}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={quickAddingPreset !== null}
+                      onClick={() => handleQuickPreset(preset)}
+                      className="h-7 px-2.5 text-xs border-border bg-background hover:bg-secondary tabular-nums"
+                    >
+                      {quickAddingPreset === preset.name ? (
+                        <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                      ) : (
+                        <Plus className="h-3 w-3 mr-1" />
+                      )}
+                      {preset.name} · {preset.calories}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* ROW 3: Two 6-Col Cards (Set-Based Workout & PRs + Body Measurements & Recent Logs) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          {/* 6-Col Set-Based Workout & PR Card */}
+          <Card className="lg:col-span-6 border-border bg-card min-w-0">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base font-semibold flex items-center gap-2">
+                    <Trophy className="h-4 w-4 text-muted-foreground" />
+                    Set Workouts & Personal Records
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Strength volume, recent sets & verified PR milestones
+                  </CardDescription>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link to="/prs" className="text-xs text-muted-foreground hover:text-foreground underline">
+                    PRs
+                  </Link>
+                  <Link to="/workouts" className="text-xs text-muted-foreground hover:text-foreground underline">
+                    Workouts
+                  </Link>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-3 gap-2 tabular-nums">
+                <div className="rounded-lg border border-border bg-background p-2.5">
+                  <p className="text-[11px] text-muted-foreground">Total PRs</p>
+                  <p className="text-lg font-bold">{prDashboard?.summary.totalPrs ?? 0}</p>
+                </div>
+                <div className="rounded-lg border border-border bg-background p-2.5">
+                  <p className="text-[11px] text-muted-foreground">Exercises</p>
+                  <p className="text-lg font-bold">{prDashboard?.summary.trackedExercises ?? 0}</p>
+                </div>
+                <div className="rounded-lg border border-border bg-background p-2.5">
+                  <p className="text-[11px] text-muted-foreground">Top Vol PR</p>
+                  <p className="text-sm font-bold truncate">
+                    {prDashboard?.summary.topVolumePr
+                      ? `${prDashboard.summary.topVolumePr.value} kg`
+                      : "--"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  Recent Set Sessions
+                </p>
+                {workouts.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-4 border border-dashed border-border rounded-lg text-center">
+                    No workouts logged yet. Use + Workout to record sets & volume.
+                  </p>
+                ) : (
+                  workouts.slice(0, 3).map((w) => {
+                    const completedSets =
+                      w.exercises?.reduce(
+                        (acc, ex) => acc + ex.sets.filter((s) => s.completed !== false).length,
+                        0
+                      ) || 0;
+                    return (
+                      <div
+                        key={w.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs tabular-nums"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">{w.name}</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {w.date} • {w.duration}m • {completedSets > 0 ? `${completedSets} sets` : w.workout_type}
+                          </p>
+                        </div>
+                        <span className="font-semibold shrink-0">
+                          {(w.total_volume || 0) > 0 ? `${w.total_volume} kg` : `${w.calories_burned} kcal`}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 6-Col Body Measurements & Recent Logs Card */}
+          <Card className="lg:col-span-6 border-border bg-card min-w-0">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base font-semibold flex items-center gap-2">
+                    <Ruler className="h-4 w-4 text-muted-foreground" />
+                    Body Measurements & Recent Logs
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Latest composition snapshot & activity stream
+                  </CardDescription>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link to="/measurements" className="text-xs text-muted-foreground hover:text-foreground underline">
+                    Measure
+                  </Link>
+                  <Link to="/analytics" className="text-xs text-muted-foreground hover:text-foreground underline">
+                    Analytics
+                  </Link>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {latestMeasurement ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
+                  {[
+                    { label: "Waist", val: latestMeasurement.waistCm, prev: previousMeasurement?.waistCm },
+                    { label: "Chest", val: latestMeasurement.chestCm, prev: previousMeasurement?.chestCm },
+                    { label: "L.Arm", val: latestMeasurement.leftArmCm, prev: previousMeasurement?.leftArmCm },
+                    { label: "Thigh", val: latestMeasurement.thighCm, prev: previousMeasurement?.thighCm },
+                  ].map((m) => {
+                    const delta = m.val != null && m.prev != null ? Math.round((m.val - m.prev) * 10) / 10 : null;
+                    return (
+                      <div key={m.label} className="rounded-lg border border-border bg-background p-2">
+                        <p className="text-[11px] text-muted-foreground">{m.label}</p>
+                        <p className="text-sm font-bold">{m.val != null ? `${m.val} cm` : "--"}</p>
+                        {delta !== null && (
+                          <p className="text-[10px] text-muted-foreground">
+                            {delta > 0 ? `+${delta}` : delta} cm
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground py-3 border border-dashed border-border rounded-lg text-center">
+                  No body measurements logged yet.{" "}
+                  <Link to="/measurements" className="underline text-foreground">
+                    Add check-in
+                  </Link>
+                </p>
+              )}
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    Recent Logs
+                  </p>
+                  <div className="hidden md:flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={exportingFormat !== null}
+                      onClick={() => handleExport("csv")}
+                      className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                    >
+                      CSV
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={exportingFormat !== null}
+                      onClick={() => handleExport("pdf")}
+                      className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                    >
+                      PDF
+                    </Button>
+                  </div>
+                </div>
+                {recentLogs.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-3 text-center">
+                    No recent meals or workouts recorded.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {recentLogs.slice(0, 4).map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-1.5 text-xs tabular-nums"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-secondary text-muted-foreground shrink-0">
+                            {item.kind}
+                          </span>
+                          <span className="font-medium truncate">{item.title}</span>
+                        </div>
+                        <span className="text-muted-foreground shrink-0">{item.meta}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Quick-Add Meal Modal */}
+        <Dialog open={mealModalOpen} onOpenChange={setMealModalOpen}>
+          <DialogContent className="border-border bg-card max-w-md">
+            <DialogHeader>
+              <DialogTitle>Quick-Add Meal</DialogTitle>
+              <DialogDescription>Log a meal directly for {today}</DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleCreateQuickMeal} className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Meal Name</Label>
+                <Input
+                  placeholder="e.g., Paneer Bhurji + 2 Rotis"
+                  value={mealForm.name}
+                  onChange={(e) => setMealForm((p) => ({ ...p, name: e.target.value }))}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Meal Type</Label>
+                  <Select
+                    value={mealForm.meal_type}
+                    onValueChange={(v) => setMealForm((p) => ({ ...p, meal_type: v }))}
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="breakfast">Breakfast</SelectItem>
+                      <SelectItem value="lunch">Lunch</SelectItem>
+                      <SelectItem value="dinner">Dinner</SelectItem>
+                      <SelectItem value="snack">Snack</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Calories</Label>
+                  <Input
+                    type="number"
+                    placeholder="400"
+                    value={mealForm.calories}
+                    onChange={(e) => setMealForm((p) => ({ ...p, calories: e.target.value }))}
+                    required
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Protein (g)</Label>
+                  <Input
+                    type="number"
+                    placeholder="25"
+                    value={mealForm.protein}
+                    onChange={(e) => setMealForm((p) => ({ ...p, protein: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Carbs (g)</Label>
+                  <Input
+                    type="number"
+                    placeholder="40"
+                    value={mealForm.carbs}
+                    onChange={(e) => setMealForm((p) => ({ ...p, carbs: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Fats (g)</Label>
+                  <Input
+                    type="number"
+                    placeholder="12"
+                    value={mealForm.fats}
+                    onChange={(e) => setMealForm((p) => ({ ...p, fats: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <Button type="submit" className="w-full" disabled={savingMeal}>
+                {savingMeal ? "Saving..." : "Save Meal"}
+              </Button>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* Quick-Add Set Workout Modal */}
+        <Dialog open={workoutModalOpen} onOpenChange={setWorkoutModalOpen}>
+          <DialogContent className="border-border bg-card max-w-md">
+            <DialogHeader>
+              <DialogTitle>Quick-Add Workout</DialogTitle>
+              <DialogDescription>Log session & weighted sets for {today}</DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleCreateQuickWorkout} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Session Name</Label>
+                  <Input
+                    value={workoutForm.name}
+                    onChange={(e) => setWorkoutForm((p) => ({ ...p, name: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Duration (min)</Label>
+                  <Input
+                    type="number"
+                    value={workoutForm.duration}
+                    onChange={(e) => setWorkoutForm((p) => ({ ...p, duration: e.target.value }))}
+                    required
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Exercise</Label>
+                  <Input
+                    value={workoutForm.exerciseName}
+                    onChange={(e) => setWorkoutForm((p) => ({ ...p, exerciseName: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Burned (kcal)</Label>
+                  <Input
+                    type="number"
+                    value={workoutForm.calories_burned}
+                    onChange={(e) => setWorkoutForm((p) => ({ ...p, calories_burned: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Sets</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    value={workoutForm.setsCount}
+                    onChange={(e) => setWorkoutForm((p) => ({ ...p, setsCount: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Weight (kg)</Label>
+                  <Input
+                    type="number"
+                    step="0.5"
+                    value={workoutForm.weight}
+                    onChange={(e) => setWorkoutForm((p) => ({ ...p, weight: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Reps</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    value={workoutForm.reps}
+                    onChange={(e) => setWorkoutForm((p) => ({ ...p, reps: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <Button type="submit" className="w-full" disabled={savingWorkout}>
+                {savingWorkout ? "Saving..." : "Save Workout"}
+              </Button>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
     </DashboardLayout>
   );

@@ -40,6 +40,10 @@ import {
   Users,
   Ruler,
   Trophy,
+  Plus,
+  Download,
+  Flame,
+  Loader2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -49,9 +53,45 @@ import physiqoLogoDark from "@/assets/physiqo-logo-dark.svg";
 
 interface DashboardLayoutProps {
   children: ReactNode;
+  title?: string;
+  subtitle?: string;
+  streakDays?: number;
+  onQuickAddMeal?: () => void;
+  onQuickAddWorkout?: () => void;
+  onExportData?: () => void;
+  exporting?: boolean;
 }
 
-const DashboardLayout = ({ children }: DashboardLayoutProps) => {
+const ROUTE_TITLES: Record<string, string> = {
+  "/dashboard": "Command Center",
+  "/meals": "Meals",
+  "/workouts": "Workouts",
+  "/prs": "Personal Records",
+  "/water": "Hydration",
+  "/sleep": "Sleep",
+  "/macros": "Macro & TDEE",
+  "/measurements": "Measurements",
+  "/exercises": "Exercises",
+  "/templates": "Templates",
+  "/photos": "Progress Photos",
+  "/social": "Community",
+  "/analytics": "Analytics",
+  "/ai-recommendations": "AI Plans",
+  "/wearables": "Wearables",
+  "/reminders": "Reminders",
+  "/profile": "Profile",
+};
+
+const DashboardLayout = ({
+  children,
+  title,
+  subtitle,
+  streakDays,
+  onQuickAddMeal,
+  onQuickAddWorkout,
+  onExportData,
+  exporting = false,
+}: DashboardLayoutProps) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
@@ -92,7 +132,8 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
         setProfile({
           first_name: p.firstName ?? p.first_name ?? user?.firstName ?? null,
           last_name: p.lastName ?? p.last_name ?? user?.lastName ?? null,
-          avatar_url: p.profileImageUrl ?? p.profile_image_url ?? p.avatarUrl ?? p.avatar_url ?? user?.avatarUrl ?? null,
+          avatar_url:
+            p.profileImageUrl ?? p.profile_image_url ?? p.avatarUrl ?? p.avatar_url ?? user?.avatarUrl ?? null,
         });
       })
       .catch(() => {
@@ -157,49 +198,111 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
       ? `${profile?.first_name || user?.firstName} ${profile?.last_name || user?.lastName}`
       : profile?.first_name || user?.firstName || "User";
 
+  const activeTitle = title || ROUTE_TITLES[location.pathname] || "PHYSIQO";
+  const formattedToday =
+    subtitle ||
+    new Date().toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+
   return (
-    <div className="min-h-screen bg-background">
-      {/* Top Navigation */}
-      <nav className="border-b border-border/50 bg-card/80 backdrop-blur-md sticky top-0 z-50">
-        <div className="container mx-auto px-4">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-4">
+    <div className="min-h-screen bg-background text-foreground overflow-x-clip">
+      {/* Sticky Command-Center Top Bar */}
+      <nav className="border-b border-border bg-background/95 backdrop-blur-md sticky top-0 z-50">
+        <div className="container mx-auto px-3 sm:px-4">
+          <div className="flex items-center justify-between h-16 gap-2">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <Button
                 variant="ghost"
                 size="icon"
-                className="lg:hidden"
+                className="lg:hidden shrink-0"
+                aria-label="Toggle navigation"
                 onClick={() => setSidebarOpen(!sidebarOpen)}
               >
                 {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </Button>
-              <Link to="/dashboard" className="flex items-center gap-2 font-bold text-xl">
+              <Link to="/dashboard" className="flex items-center gap-2 font-bold text-lg shrink-0">
                 <img
                   src={theme === "dark" ? physiqoLogoDark : physiqoLogoLight}
                   alt="PHYSIQO"
-                  className="h-8 w-8 object-contain"
+                  className="h-7 w-7 object-contain"
                 />
-                <span className="text-foreground">PHYSIQO</span>
+                <span className="tracking-tight text-foreground hidden sm:inline">PHYSIQO</span>
               </Link>
+              <span className="hidden md:inline-block h-5 w-px bg-border mx-1" aria-hidden="true" />
+              <div className="hidden md:flex flex-col min-w-0">
+                <span className="text-sm font-semibold leading-tight truncate">{activeTitle}</span>
+                <span className="text-[11px] text-muted-foreground tabular-nums leading-tight truncate">
+                  {formattedToday}
+                </span>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {/* Theme Toggle */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {streakDays !== undefined && (
+                <div
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs font-medium tabular-nums"
+                  title="Active streak"
+                >
+                  <Flame className="h-3.5 w-3.5 text-foreground/80" />
+                  <span>{streakDays}d</span>
+                </div>
+              )}
+
               <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-                className="text-foreground hover:text-foreground/80"
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => (onQuickAddMeal ? onQuickAddMeal() : navigate("/meals"))}
+                className="h-8 px-2 sm:px-2.5 text-xs border-border bg-card hover:bg-secondary gap-1"
               >
-                {theme === "dark" ? <Sun className="h-5 w-5" /> : <MoonStar className="h-5 w-5" />}
+                <Plus className="h-3.5 w-3.5" />
+                <span>Meal</span>
               </Button>
 
-              {/* Profile Dropdown */}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => (onQuickAddWorkout ? onQuickAddWorkout() : navigate("/workouts"))}
+                className="h-8 px-2 sm:px-2.5 text-xs border-border bg-card hover:bg-secondary gap-1"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Workout</span>
+              </Button>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={exporting}
+                onClick={() => (onExportData ? onExportData() : navigate("/analytics"))}
+                className="h-8 px-2 sm:px-2.5 text-xs border-border bg-card hover:bg-secondary gap-1 hidden sm:inline-flex"
+              >
+                {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                <span>Export</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Toggle theme"
+                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                className="h-8 w-8 text-foreground hover:text-foreground/80"
+              >
+                {theme === "dark" ? <Sun className="h-4 w-4" /> : <MoonStar className="h-4 w-4" />}
+              </Button>
+
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="relative h-9 w-9 rounded-full">
-                    <Avatar className="h-9 w-9 border-2 border-primary/20">
+                  <Button variant="ghost" className="relative h-8 w-8 rounded-full p-0">
+                    <Avatar className="h-8 w-8 border border-border">
                       <AvatarImage src={profile?.avatar_url || user?.avatarUrl || undefined} alt="Profile" />
-                      <AvatarFallback className="bg-gradient-hero text-primary-foreground font-semibold">
+                      <AvatarFallback className="bg-secondary text-foreground text-xs font-semibold">
                         {getInitials()}
                       </AvatarFallback>
                     </Avatar>
@@ -250,12 +353,12 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
         </div>
       </nav>
 
-      <div className="container mx-auto px-4 py-6">
+      <div className="container mx-auto px-3 sm:px-4 py-5">
         <div className="flex gap-6">
           {/* Side Navigation */}
           <aside
             className={cn(
-              "fixed top-16 bottom-0 left-0 z-40 w-64 py-4 px-4 overflow-y-auto bg-card/95 backdrop-blur-md border-r border-border/50 transform transition-transform duration-200 ease-in-out lg:relative lg:top-auto lg:bottom-auto lg:inset-auto lg:w-56 lg:py-0 lg:px-0 lg:overflow-visible lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:transform-none lg:block",
+              "fixed top-16 bottom-0 left-0 z-40 w-64 py-4 px-3 overflow-y-auto bg-background/95 backdrop-blur-md border-r border-border transform transition-transform duration-200 ease-in-out lg:relative lg:top-auto lg:bottom-auto lg:inset-auto lg:w-52 lg:py-0 lg:px-0 lg:overflow-visible lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:transform-none lg:block shrink-0",
               sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
             )}
           >
@@ -268,14 +371,14 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
                     <Button
                       variant="ghost"
                       className={cn(
-                        "w-full justify-start gap-3 transition-all",
+                        "w-full justify-start gap-2.5 h-9 text-sm transition-colors",
                         isActive
-                          ? "bg-primary/10 text-primary border border-primary/20 shadow-sm"
-                          : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                          ? "bg-card text-foreground border border-border font-medium"
+                          : "text-muted-foreground hover:text-foreground hover:bg-card/60"
                       )}
                     >
-                      <Icon className={cn("h-4 w-4", isActive && "text-primary")} />
-                      {item.label}
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
                     </Button>
                   </Link>
                 );
@@ -292,7 +395,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
           )}
 
           {/* Main Content */}
-          <main className="flex-1 min-h-[600px]">{children}</main>
+          <main className="flex-1 min-w-0 min-h-[600px]">{children}</main>
         </div>
       </div>
     </div>
