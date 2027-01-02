@@ -1,15 +1,22 @@
-const envApiBaseUrl = (import.meta.env.VITE_API_BASE_URL || "")
-  .trim()
-  .replace(/\/+$/, "");
+/**
+ * Normalize VITE_API_BASE_URL so it always ends cleanly with a single `/api`
+ * (preventing both missing `/api` and duplicate `/api/api`).
+ */
+export function normalizeApiBaseUrl(rawUrl?: string): string {
+  const trimmed = (rawUrl || "").trim().replace(/\/+$/, "");
+  if (!trimmed) {
+    const isLocalHost =
+      typeof window !== "undefined" &&
+      (window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1");
+    return import.meta.env.DEV || isLocalHost ? "http://localhost:8080/api" : "/api";
+  }
 
-const isLocalHost =
-  typeof window !== "undefined" &&
-  (window.location.hostname === "localhost" ||
-    window.location.hostname === "127.0.0.1");
+  const collapsed = trimmed.replace(/(\/api)+$/i, "/api");
+  return /\/api$/i.test(collapsed) ? collapsed : `${collapsed}/api`;
+}
 
-export const API_BASE_URL =
-  envApiBaseUrl ||
-  (import.meta.env.DEV || isLocalHost ? "http://localhost:8080/api" : "/api");
+export const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 export const TOKEN_STORAGE_KEY = "physiqo_token";
 export const USER_STORAGE_KEY = "physiqo_user";
@@ -183,7 +190,10 @@ export function getApiErrorMessage(
 
     const { status, data } = error.response;
     if (typeof data === "string" && data.trim()) {
-      return data;
+      const lower = data.trim().toLowerCase();
+      if (!lower.startsWith("<!doctype") && !lower.startsWith("<html")) {
+        return data;
+      }
     }
     if (data && typeof data === "object") {
       const obj = data as Record<string, unknown>;
@@ -199,6 +209,11 @@ export function getApiErrorMessage(
 
     if (status === 401) return "Invalid email or password, or your session has expired.";
     if (status === 403) return "You do not have permission to perform this action.";
+    if (status === 405) {
+      return API_BASE_URL === "/api"
+        ? "Backend API URL is not configured (received 405 from frontend host). Set VITE_API_BASE_URL to your deployed Spring Boot backend URL (e.g. https://your-backend.onrender.com/api) in Vercel and redeploy."
+        : `Method not allowed (405) at ${API_BASE_URL}. Verify VITE_API_BASE_URL points to your Spring Boot /api endpoint.`;
+    }
     if (status === 409) return "An account with this email already exists.";
     return `Request failed (${status}).`;
   }
@@ -213,7 +228,10 @@ const PUBLIC_PATHS = ["/", "/auth"];
 
 function buildUrl(path: string, params?: ApiRequestConfig["params"]): string {
   const normalizedBase = API_BASE_URL.replace(/\/+$/, "");
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  let normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  if (/\/api$/i.test(normalizedBase) && /^\/api(\/|$)/i.test(normalizedPath)) {
+    normalizedPath = normalizedPath.replace(/^\/api/i, "") || "/";
+  }
   const origin =
     typeof window !== "undefined" ? window.location.origin : "http://localhost:5173";
   const url =
@@ -256,8 +274,13 @@ async function request<T = any>(
     ...(config?.headers || {}),
   };
 
+  const isAuthEndpoint =
+    url.includes("/auth/login") ||
+    url.includes("/auth/register") ||
+    url.includes("/auth/forgot-password");
+
   const token = getAuthToken();
-  if (token) {
+  if (token && !isAuthEndpoint) {
     headers.Authorization = `Bearer ${token}`;
   }
 
@@ -285,11 +308,6 @@ async function request<T = any>(
     const data = await parseResponseBody(res);
 
     if (!res.ok) {
-      const isAuthEndpoint =
-        url.includes("/auth/login") ||
-        url.includes("/auth/register") ||
-        url.includes("/auth/forgot-password");
-
       if (res.status === 401 && !isAuthEndpoint) {
         const currentPath = window.location.pathname;
         if (getAuthToken()) {
