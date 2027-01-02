@@ -21,6 +21,8 @@ import WorkoutTemplates from "./pages/WorkoutTemplates";
 import PhotoProgress from "./pages/PhotoProgress";
 import Reminders from "./pages/Reminders";
 import Social from "./pages/Social";
+import Measurements from "./pages/Measurements";
+import PersonalRecords from "./pages/PersonalRecords";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -37,6 +39,7 @@ const App = () => (
             <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/meals" element={<ProtectedRoute><Meals /></ProtectedRoute>} />
             <Route path="/workouts" element={<ProtectedRoute><Workouts /></ProtectedRoute>} />
+            <Route path="/prs" element={<ProtectedRoute><PersonalRecords /></ProtectedRoute>} />
             <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
             <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
             <Route path="/ai-recommendations" element={<ProtectedRoute><AIRecommendations /></ProtectedRoute>} />
@@ -44,6 +47,7 @@ const App = () => (
             <Route path="/water" element={<ProtectedRoute><WaterTracking /></ProtectedRoute>} />
             <Route path="/sleep" element={<ProtectedRoute><SleepTracking /></ProtectedRoute>} />
             <Route path="/macros" element={<ProtectedRoute><MacroCalculator /></ProtectedRoute>} />
+            <Route path="/measurements" element={<ProtectedRoute><Measurements /></ProtectedRoute>} />
             <Route path="/exercises" element={<ProtectedRoute><ExerciseLibrary /></ProtectedRoute>} />
             <Route path="/templates" element={<ProtectedRoute><WorkoutTemplates /></ProtectedRoute>} />
             <Route path="/photos" element={<ProtectedRoute><PhotoProgress /></ProtectedRoute>} />

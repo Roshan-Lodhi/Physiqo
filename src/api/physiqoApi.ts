@@ -1,4 +1,4 @@
-import apiClient from "@/api/axiosConfig";
+import apiClient, { API_BASE_URL, ApiRequestError, getAuthToken } from "@/api/axiosConfig";
 import { extractArray, getDocumentId, getLocalDateString, safeParseDate } from "@/lib/mongoUtils";
 
 export interface MealRecord {
@@ -14,15 +14,73 @@ export interface MealRecord {
   created_at: string | null;
 }
 
+export interface WorkoutSetItem {
+  setNumber: number;
+  weight: number;
+  reps: number;
+  restSeconds: number;
+  completed: boolean;
+  notes?: string;
+}
+
+export interface WorkoutExerciseItem {
+  name: string;
+  category: string;
+  distanceKm?: number | null;
+  durationSeconds?: number | null;
+  sets: WorkoutSetItem[];
+}
+
+export interface PersonalRecordItem {
+  id: string;
+  exercise: string;
+  exerciseKey: string;
+  metricType: string;
+  value: number;
+  unit: string;
+  date: string;
+  workoutId?: string | null;
+  source: string;
+  notes?: string | null;
+}
+
+export interface PrBadgeItem {
+  id: string;
+  title: string;
+  description: string;
+  unlocked: boolean;
+  unlockedDate?: string | null;
+}
+
+export interface PrDashboardResponse {
+  records: PersonalRecordItem[];
+  exerciseBests: PersonalRecordItem[];
+  exercises: string[];
+  badges: PrBadgeItem[];
+  summary: {
+    totalPrs: number;
+    trackedExercises: number;
+    latestPr: PersonalRecordItem | null;
+    topWeightPr: PersonalRecordItem | null;
+    topVolumePr: PersonalRecordItem | null;
+  };
+}
+
 export interface WorkoutRecord {
   id: string;
   date: string;
   workout_type: string;
   name: string;
   duration: number;
+  duration_seconds: number;
   calories_burned: number;
   difficulty: string;
   notes?: string;
+  workout_notes?: string;
+  distance_km?: number | null;
+  total_volume?: number;
+  exercises?: WorkoutExerciseItem[];
+  detected_prs?: PersonalRecordItem[];
   created_at: string | null;
 }
 
@@ -206,16 +264,58 @@ export function normalizeMeal(raw: Record<string, unknown>): MealRecord {
   };
 }
 
+export function normalizePersonalRecord(raw: Record<string, unknown>): PersonalRecordItem {
+  return {
+    id: getDocumentId(raw),
+    exercise: String(raw.exercise || "Exercise"),
+    exerciseKey: String(raw.exerciseKey || "").toLowerCase(),
+    metricType: String(raw.metricType || "max_weight"),
+    value: Number(raw.value || 0),
+    unit: String(raw.unit || "kg"),
+    date: String(raw.date || getLocalDateString()),
+    workoutId: raw.workoutId ? String(raw.workoutId) : null,
+    source: String(raw.source || "auto_workout"),
+    notes: raw.notes ? String(raw.notes) : null,
+  };
+}
+
 export function normalizeWorkout(raw: Record<string, unknown>): WorkoutRecord {
+  const rawExercises = Array.isArray(raw.exercises) ? raw.exercises : [];
+  const exercises: WorkoutExerciseItem[] = rawExercises.map((exRaw: any) => ({
+    name: String(exRaw?.name ?? exRaw?.exercise ?? ""),
+    category: String(exRaw?.category || "strength"),
+    distanceKm: toOptNum(exRaw?.distanceKm),
+    durationSeconds: toOptNum(exRaw?.durationSeconds),
+    sets: Array.isArray(exRaw?.sets)
+      ? exRaw.sets.map((s: any, idx: number) => ({
+          setNumber: Number(s?.setNumber || idx + 1),
+          weight: Number(s?.weight || 0),
+          reps: Number(s?.reps || 0),
+          restSeconds: Number(s?.restSeconds ?? 60),
+          completed: s?.completed !== false,
+          notes: s?.notes ? String(s.notes) : "",
+        }))
+      : [],
+  }));
+  const rawPrs = Array.isArray(raw.detectedPrs) ? raw.detectedPrs : [];
+  const durMin = Number(raw.duration || 0);
+  const durSec = Number(raw.durationSeconds ?? raw.duration_seconds ?? durMin * 60);
+
   return {
     id: getDocumentId(raw),
     date: String(raw.date || getLocalDateString()),
     workout_type: String(raw.workoutType ?? raw.workout_type ?? "strength"),
     name: String(raw.name ?? raw.workoutName ?? raw.workout_name ?? "Workout"),
-    duration: Number(raw.duration || 0),
+    duration: durMin,
+    duration_seconds: durSec,
     calories_burned: Number(raw.caloriesBurned ?? raw.calories_burned ?? 0),
     difficulty: String(raw.difficulty || "moderate"),
     notes: raw.notes ? String(raw.notes) : "",
+    workout_notes: raw.workoutNotes ? String(raw.workoutNotes) : (raw.notes ? String(raw.notes) : ""),
+    distance_km: toOptNum(raw.distanceKm ?? raw.distance_km),
+    total_volume: Number(raw.totalVolume ?? raw.total_volume ?? 0),
+    exercises,
+    detected_prs: rawPrs.map((p) => normalizePersonalRecord(p as Record<string, unknown>)),
     created_at: (raw.createdAt ?? raw.created_at ?? null) as string | null,
   };
 }
@@ -569,5 +669,227 @@ export const mealPlansApi = {
   },
   remove: async (id: string) => {
     await apiClient.delete(`/meal-plans/${id}`);
+  },
+};
+
+export interface BodyMeasurementRecord {
+  id: string;
+  date: string;
+  heightCm: number | null;
+  weightKg: number | null;
+  chestCm: number | null;
+  waistCm: number | null;
+  abdomenCm: number | null;
+  hipsCm: number | null;
+  leftArmCm: number | null;
+  rightArmCm: number | null;
+  forearmCm: number | null;
+  thighCm: number | null;
+  calfCm: number | null;
+  neckCm: number | null;
+  notes: string | null;
+}
+
+export interface MeasurementsListResponse {
+  entries: BodyMeasurementRecord[];
+  allCount: number;
+  latest: BodyMeasurementRecord | null;
+  previous: BodyMeasurementRecord | null;
+  deltas: Record<string, number>;
+  goalType: string;
+}
+
+function toOptNum(val: unknown): number | null {
+  if (val === undefined || val === null || val === "") return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function normalizeMeasurement(raw: Record<string, unknown>): BodyMeasurementRecord {
+  return {
+    id: getDocumentId(raw),
+    date: String(raw.date || getLocalDateString()),
+    heightCm: toOptNum(raw.heightCm ?? raw.height_cm),
+    weightKg: toOptNum(raw.weightKg ?? raw.weight_kg),
+    chestCm: toOptNum(raw.chestCm ?? raw.chest_cm),
+    waistCm: toOptNum(raw.waistCm ?? raw.waist_cm),
+    abdomenCm: toOptNum(raw.abdomenCm ?? raw.abdomen_cm),
+    hipsCm: toOptNum(raw.hipsCm ?? raw.hips_cm),
+    leftArmCm: toOptNum(raw.leftArmCm ?? raw.left_arm_cm),
+    rightArmCm: toOptNum(raw.rightArmCm ?? raw.right_arm_cm),
+    forearmCm: toOptNum(raw.forearmCm ?? raw.forearm_cm),
+    thighCm: toOptNum(raw.thighCm ?? raw.thigh_cm),
+    calfCm: toOptNum(raw.calfCm ?? raw.calf_cm),
+    neckCm: toOptNum(raw.neckCm ?? raw.neck_cm),
+    notes: raw.notes ? String(raw.notes) : null,
+  };
+}
+
+export const measurementsApi = {
+  list: async (range = "all"): Promise<MeasurementsListResponse> => {
+    const { data } = await apiClient.get("/measurements", {
+      params: range ? { range } : undefined,
+    });
+    const raw = (data || {}) as Record<string, unknown>;
+    return {
+      entries: extractArray<Record<string, unknown>>(raw.entries ?? raw).map(normalizeMeasurement),
+      allCount: Number(raw.allCount ?? 0),
+      latest: raw.latest ? normalizeMeasurement(raw.latest as Record<string, unknown>) : null,
+      previous: raw.previous ? normalizeMeasurement(raw.previous as Record<string, unknown>) : null,
+      deltas: (raw.deltas as Record<string, number>) || {},
+      goalType: String(raw.goalType || "maintenance"),
+    };
+  },
+  create: async (payload: Record<string, unknown>): Promise<BodyMeasurementRecord> => {
+    const { data } = await apiClient.post("/measurements", payload);
+    return normalizeMeasurement((data?.data || data) as Record<string, unknown>);
+  },
+  update: async (id: string, payload: Record<string, unknown>): Promise<BodyMeasurementRecord> => {
+    const { data } = await apiClient.put(`/measurements/${id}`, payload);
+    return normalizeMeasurement((data?.data || data) as Record<string, unknown>);
+  },
+  remove: async (id: string) => {
+    await apiClient.delete(`/measurements/${id}`);
+  },
+};
+
+export type ExportCategory =
+  | "all"
+  | "workouts"
+  | "meals"
+  | "measurements"
+  | "prs"
+  | "weights"
+  | "water"
+  | "sleep";
+
+export const exportApi = {
+  downloadFile: async (
+    format: "csv" | "pdf",
+    category: ExportCategory,
+    startDate?: string,
+    endDate?: string
+  ): Promise<string> => {
+    const params = new URLSearchParams({ category });
+    if (startDate) params.set("startDate", startDate);
+    if (endDate) params.set("endDate", endDate);
+
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE_URL}/export/${format}?${params.toString()}`, {
+      method: "GET",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+
+    if (!res.ok) {
+      let msg = `Export failed (${res.status})`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.message) msg = errJson.message;
+      } catch {
+        // Use HTTP fallback message
+      }
+      throw new ApiRequestError(msg, { status: res.status });
+    }
+
+    const blob = await res.blob();
+    const disposition = res.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    const filename = match?.[1] || `physiqo_${category}_${getLocalDateString()}.${format}`;
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    return filename;
+  },
+};
+
+export const prsApi = {
+  list: async (): Promise<PrDashboardResponse> => {
+    const { data } = await apiClient.get("/prs");
+    const raw = (data || {}) as Record<string, unknown>;
+    const summaryRaw = (raw.summary || {}) as Record<string, unknown>;
+    return {
+      records: extractArray<Record<string, unknown>>(raw.records).map(normalizePersonalRecord),
+      exerciseBests: extractArray<Record<string, unknown>>(raw.exerciseBests).map(normalizePersonalRecord),
+      exercises: Array.isArray(raw.exercises) ? raw.exercises.map(String) : [],
+      badges: Array.isArray(raw.badges) ? (raw.badges as PrBadgeItem[]) : [],
+      summary: {
+        totalPrs: Number(summaryRaw.totalPrs || 0),
+        trackedExercises: Number(summaryRaw.trackedExercises || 0),
+        latestPr: summaryRaw.latestPr
+          ? normalizePersonalRecord(summaryRaw.latestPr as Record<string, unknown>)
+          : null,
+        topWeightPr: summaryRaw.topWeightPr
+          ? normalizePersonalRecord(summaryRaw.topWeightPr as Record<string, unknown>)
+          : null,
+        topVolumePr: summaryRaw.topVolumePr
+          ? normalizePersonalRecord(summaryRaw.topVolumePr as Record<string, unknown>)
+          : null,
+      },
+    };
+  },
+  create: async (payload: Record<string, unknown>): Promise<PersonalRecordItem> => {
+    const { data } = await apiClient.post("/prs", payload);
+    return normalizePersonalRecord((data?.data || data) as Record<string, unknown>);
+  },
+  remove: async (id: string) => {
+    await apiClient.delete(`/prs/${id}`);
+  },
+};
+
+export interface ProgressAnalyticsResponse {
+  range: string;
+  startDate: string;
+  endDate: string;
+  selectedExercise: string | null;
+  availableExercises: string[];
+  overview: {
+    currentWeight: number | null;
+    weightDelta: number | null;
+    latestMeasurements: BodyMeasurementRecord | null;
+    totalWorkouts: number;
+    totalDurationMinutes: number;
+    totalCaloriesBurned: number;
+    totalCaloriesConsumed: number;
+    totalTrainingVolume: number;
+    totalPrsAllTime: number;
+    prsInRange: number;
+  };
+  goalProgress: {
+    goalType: string;
+    startWeight: number | null;
+    currentWeight: number | null;
+    targetWeight: number | null;
+    remainingKg: number | null;
+    progressPercent: number | null;
+    weeklyWorkoutTarget: number;
+    workoutsLast7Days: number;
+    statusNote: string;
+  };
+  charts: {
+    weightSeries: Array<{ date: string; weightKg: number }>;
+    measurementSeries: Array<Record<string, string | number | null>>;
+    workoutFrequencySeries: Array<{ period: string; count: number }>;
+    workoutDurationSeries: Array<{ date: string; minutes: number; caloriesBurned: number }>;
+    exerciseStrengthSeries: Array<{ date: string; maxWeight: number; maxReps: number; volume: number }>;
+    trainingVolumeSeries: Array<{ date: string; volumeKg: number }>;
+  };
+  summaries: string[];
+}
+
+export const analyticsApi = {
+  getProgress: async (params: {
+    range: string;
+    startDate?: string;
+    endDate?: string;
+    exercise?: string;
+  }): Promise<ProgressAnalyticsResponse> => {
+    const { data } = await apiClient.get("/analytics/progress", { params });
+    return data as ProgressAnalyticsResponse;
   },
 };

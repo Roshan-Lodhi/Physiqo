@@ -38,6 +38,8 @@ import {
   Sun,
   MoonStar,
   Users,
+  Ruler,
+  Trophy,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -131,9 +133,11 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
     { to: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
     { to: "/meals", icon: Apple, label: "Meals" },
     { to: "/workouts", icon: Dumbbell, label: "Workouts" },
+    { to: "/prs", icon: Trophy, label: "Personal Records" },
     { to: "/water", icon: Droplets, label: "Water" },
     { to: "/sleep", icon: Moon, label: "Sleep" },
     { to: "/macros", icon: Calculator, label: "Macros" },
+    { to: "/measurements", icon: Ruler, label: "Measurements" },
     { to: "/exercises", icon: BookOpen, label: "Exercises" },
     { to: "/templates", icon: FileText, label: "Templates" },
     { to: "/photos", icon: Camera, label: "Photos" },
