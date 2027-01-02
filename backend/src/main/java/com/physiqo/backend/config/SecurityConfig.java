@@ -21,8 +21,10 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Configuration
 @EnableWebSecurity
@@ -49,14 +51,26 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-        List<String> originPatterns = Arrays.stream(corsAllowedOrigins.split(","))
-                .map(String::trim)
-                .map(origin -> origin.replaceAll("/+$", ""))
-                .filter(origin -> !origin.isEmpty())
-                .toList();
+        Set<String> originPatterns = new LinkedHashSet<>(List.of(
+                "http://localhost:5173",
+                "http://localhost:5174",
+                "https://physiqo-co.vercel.app",
+                "https://physiqo-roshanlodhi06.vercel.app",
+                "https://physiqo-git-main-roshanlodhi06.vercel.app",
+                "https://physiqo-*.vercel.app"
+        ));
+
+        if (corsAllowedOrigins != null && !corsAllowedOrigins.isBlank()) {
+            Arrays.stream(corsAllowedOrigins.split("[,;\\s]+"))
+                    .map(String::trim)
+                    .map(origin -> origin.replaceAll("^[\"']|[\"']$", ""))
+                    .map(origin -> origin.replaceAll("/+$", ""))
+                    .filter(origin -> !origin.isEmpty())
+                    .forEach(originPatterns::add);
+        }
 
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(originPatterns);
+        config.setAllowedOriginPatterns(new java.util.ArrayList<>(originPatterns));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"));
         config.setExposedHeaders(List.of("Authorization"));

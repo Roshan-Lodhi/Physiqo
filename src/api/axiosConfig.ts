@@ -1,13 +1,20 @@
 /**
  * Normalize VITE_API_BASE_URL so it always ends cleanly with a single `/api`
- * (preventing both missing `/api` and duplicate `/api/api`).
+ * (preventing both missing `/api` and duplicate `/api/api`, and unwrapping
+ * accidental Markdown links like `[https://...](https://...)`).
  */
 export function normalizeApiBaseUrl(rawUrl?: string): string {
-  const trimmed = (rawUrl || "")
+  let cleaned = (rawUrl || "")
     .trim()
     .replace(/^["']|["']$/g, "")
-    .trim()
-    .replace(/\/+$/, "");
+    .trim();
+
+  const mdMatch = cleaned.match(/^\[[^\]]*\]\((https?:\/\/[^)\s]+)\)$/i);
+  if (mdMatch) {
+    cleaned = mdMatch[1];
+  }
+
+  const trimmed = cleaned.trim().replace(/\/+$/, "");
   if (!trimmed) {
     const isLocalHost =
       typeof window !== "undefined" &&
@@ -25,7 +32,7 @@ export const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_UR
 export const TOKEN_STORAGE_KEY = "physiqo_token";
 export const USER_STORAGE_KEY = "physiqo_user";
 export const AUTH_CHANGE_EVENT = "physiqo-auth-change";
-const DEFAULT_TIMEOUT_MS = 15000;
+const DEFAULT_TIMEOUT_MS = 65000;
 
 export interface AuthUser {
   id: string;
