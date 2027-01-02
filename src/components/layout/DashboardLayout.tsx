@@ -241,10 +241,10 @@ const DashboardLayout = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               {streakDays !== undefined && (
                 <div
-                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs font-medium tabular-nums"
+                  className="hidden sm:inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs font-medium tabular-nums"
                   title="Active streak"
                 >
                   <Flame className="h-3.5 w-3.5 text-foreground/80" />

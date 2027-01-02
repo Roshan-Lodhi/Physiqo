@@ -403,7 +403,13 @@ const Dashboard = () => {
         {/* Compact Mobile Sub-header (desktop title/date/export live in sticky top bar) */}
         <div className="flex flex-wrap items-center justify-between gap-2 md:hidden">
           <div>
-            <h1 className="text-xl font-bold tracking-tight">Command Center</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold tracking-tight">Command Center</h1>
+              <span className="inline-flex sm:hidden items-center gap-1 rounded-md border border-border bg-card px-1.5 py-0.5 text-[11px] font-medium tabular-nums">
+                <Flame className="h-3 w-3 text-foreground/80" />
+                {streak.overallStreakDays}d
+              </span>
+            </div>
             <p className="text-xs text-muted-foreground tabular-nums">{today}</p>
           </div>
           <div className="flex items-center gap-1.5">
