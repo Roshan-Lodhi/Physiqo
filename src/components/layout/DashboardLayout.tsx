@@ -63,7 +63,6 @@ interface DashboardLayoutProps {
 }
 
 const ROUTE_TITLES: Record<string, string> = {
-  "/dashboard": "Command Center",
   "/meals": "Meals",
   "/workouts": "Workouts",
   "/prs": "Personal Records",
@@ -198,7 +197,14 @@ const DashboardLayout = ({
       ? `${profile?.first_name || user?.firstName} ${profile?.last_name || user?.lastName}`
       : profile?.first_name || user?.firstName || "User";
 
-  const activeTitle = title || ROUTE_TITLES[location.pathname] || "PHYSIQO";
+  const firstLabel = profile?.first_name || user?.firstName || "Athlete";
+  const hour = new Date().getHours();
+  const timeGreeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const activeTitle =
+    title ||
+    (location.pathname === "/dashboard"
+      ? `${timeGreeting}, ${firstLabel}`
+      : ROUTE_TITLES[location.pathname] || "PHYSIQO");
   const formattedToday =
     subtitle ||
     new Date().toLocaleDateString("en-US", {
@@ -260,6 +266,7 @@ const DashboardLayout = ({
                 className="h-8 px-2 sm:px-2.5 text-xs border-border bg-card hover:bg-secondary gap-1"
               >
                 <Plus className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Log </span>
                 <span>Meal</span>
               </Button>
 
@@ -271,6 +278,7 @@ const DashboardLayout = ({
                 className="h-8 px-2 sm:px-2.5 text-xs border-border bg-card hover:bg-secondary gap-1"
               >
                 <Plus className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Log </span>
                 <span>Workout</span>
               </Button>
 
